@@ -1,0 +1,849 @@
+const SUPABASE_URL = 'https://bgrxrvjyusiojhswyyti.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_z2IKqsAWbQ0E5Xj7haUxxQ_KvEosrkU';
+const STORAGE_BUCKET = 'rexter-vault';
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let state = {
+  user: null,
+  buckets: [],
+  items: [],
+  activeBucketId: null,
+  currentFolderId: null,
+  searchQuery: '',
+  selectedFileId: null,
+  modalMode: null,
+  isRegisterMode: false
+};
+
+const PALETTE = [
+  { color: '#ff9f1c', soft: '#fff5e6', code: 'AKD' },
+  { color: '#7b61ff', soft: '#f1eeff', code: 'DSN' },
+  { color: '#ff6b6b', soft: '#ffefef', code: 'MTR' },
+  { color: '#3b82f6', soft: '#eff6ff', code: 'ADM' },
+  { color: '#10b981', soft: '#ecfdf5', code: 'ARS' }
+];
+
+const DEFAULT_TEMPLATE = [
+  {
+    name: 'bucket-akademik',
+    description: 'Penyimpanan data mahasiswa',
+    folders: ['Data_Mahasiswa', 'Data_Nilai', 'Kartu_Rencana_Studi', 'Transkrip_Nilai']
+  },
+  {
+    name: 'bucket-dosen',
+    description: 'Penyimpanan data dosen',
+    folders: ['Data_Dosen', 'RPS', 'Materi_Pengajaran']
+  },
+  {
+    name: 'bucket-materi',
+    description: 'Penyimpanan materi perkuliahan',
+    folders: ['Modul_Praktikum', 'Slide_Presentasi', 'Referensi_Jurnal']
+  },
+  {
+    name: 'bucket-administrasi',
+    description: 'Dokumen administrasi',
+    folders: ['Surat_Keputusan', 'Jadwal_Perkuliahan', 'Laporan_Keuangan']
+  },
+  {
+    name: 'bucket-arsip',
+    description: 'Penyimpanan arsip akademik',
+    folders: ['Arsip_Wisuda', 'Arsip_Akreditasi', 'Dokumen_Kurikulum']
+  }
+];
+
+function formatBytes(bytes) {
+  if (!bytes || bytes === 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
+function formatDate(ts) {
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  }).format(new Date(Number(ts)));
+}
+
+function showToast(msg) {
+  const box = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function makeId(prefix) {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+}
+
+async function seedDefaultForUser(forceReset = false) {
+  if (!state.user) return;
+  const uid = state.user.id;
+
+  if (forceReset) {
+    const existingFiles = state.items.filter((i) => i.type === 'file' && i.storage_path);
+    if (existingFiles.length > 0) {
+      await sb.storage.from(STORAGE_BUCKET).remove(existingFiles.map((f) => f.storage_path));
+    }
+    await sb.from('storage_items').delete().eq('user_id', uid);
+    await sb.from('buckets').delete().eq('user_id', uid);
+  }
+
+  const { data: existingBuckets } = await sb.from('buckets').select('id').eq('user_id', uid);
+  if (existingBuckets && existingBuckets.length > 0 && !forceReset) return;
+
+  const now = Date.now();
+  for (let i = 0; i < DEFAULT_TEMPLATE.length; i++) {
+    const tpl = DEFAULT_TEMPLATE[i];
+    const bId = makeId('bkt');
+    await sb.from('buckets').insert({
+      id: bId,
+      user_id: uid,
+      name: tpl.name,
+      description: tpl.description,
+      created_at: now + i
+    });
+
+    const folderRows = tpl.folders.map((fName, j) => ({
+      id: makeId('fld'),
+      user_id: uid,
+      bucket_id: bId,
+      parent_id: '',
+      type: 'folder',
+      name: fName,
+      updated_at: now + j
+    }));
+    if (folderRows.length > 0) {
+      await sb.from('storage_items').insert(folderRows);
+    }
+  }
+}
+
+async function refreshData() {
+  if (!state.user) return;
+  const uid = state.user.id;
+
+  const [bRes, iRes] = await Promise.all([
+    sb.from('buckets').select('*').eq('user_id', uid).order('created_at', { ascending: true }),
+    sb.from('storage_items').select('*').eq('user_id', uid).order('updated_at', { ascending: false })
+  ]);
+
+  state.buckets = bRes.data || [];
+  state.items = (iRes.data || []).map((row) => ({
+    id: row.id,
+    bucketId: row.bucket_id,
+    parentId: row.parent_id || '',
+    type: row.type,
+    name: row.name,
+    mimeType: row.mime_type || '',
+    size: row.size || 0,
+    storagePath: row.storage_path || '',
+    updatedAt: row.updated_at
+  }));
+
+  if (state.buckets.length === 0) {
+    await seedDefaultForUser(false);
+    return refreshData();
+  }
+
+  if (!state.buckets.some((b) => b.id === state.activeBucketId)) {
+    state.activeBucketId = state.buckets[0].id;
+    state.currentFolderId = '';
+  }
+
+  renderAll();
+}
+
+function getFolderPath(folderId) {
+  if (!folderId) return '';
+  const chain = [];
+  let cur = state.items.find((i) => i.id === folderId);
+  while (cur) {
+    chain.unshift(cur.name);
+    cur = state.items.find((i) => i.id === cur.parentId);
+  }
+  return chain.join('/') + '/';
+}
+
+function getFileStyle(filename) {
+  const ext = filename.split('.').pop().toLowerCase();
+  if (['doc', 'docx'].includes(ext)) return { label: 'W', cls: 'ft-doc', type: 'Word Document' };
+  if (ext === 'pdf') return { label: 'PDF', cls: 'ft-pdf', type: 'PDF Document' };
+  if (['xls', 'xlsx'].includes(ext)) return { label: 'XLS', cls: 'ft-xls', type: 'Excel Sheet' };
+  return { label: 'JPG', cls: 'ft-img', type: 'Image File' };
+}
+
+function renderSidebar() {
+  const nav = document.getElementById('bucketNavList');
+  nav.innerHTML = '';
+
+  state.buckets.forEach((b) => {
+    const count = state.items.filter((i) => i.bucketId === b.id && i.type === 'file').length;
+    const isActive = b.id === state.activeBucketId;
+
+    const div = document.createElement('div');
+    div.className = `nav-bucket-item ${isActive ? 'active' : ''}`;
+    div.innerHTML = `
+      <div class="nav-item-left">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+        </svg>
+        <span>${b.name}</span>
+      </div>
+      <span class="nav-count-pill">${count}</span>
+    `;
+
+    div.onclick = () => {
+      state.activeBucketId = b.id;
+      state.currentFolderId = '';
+      state.searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('btnClearSearch').classList.add('hidden');
+      renderAll();
+    };
+    nav.appendChild(div);
+  });
+}
+
+function renderFeaturedAndCloudCards() {
+  const featuredRow = document.getElementById('featuredCardsRow');
+  const cloudGrid = document.getElementById('myCloudCards');
+  featuredRow.innerHTML = '';
+  cloudGrid.innerHTML = '';
+
+  state.buckets.slice(0, 2).forEach((b, idx) => {
+    const bFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file');
+    const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
+    const card = document.createElement('div');
+    card.className = `featured-card ${idx === 0 ? 'orange' : 'purple'}`;
+    card.innerHTML = `
+      <div class="featured-top">
+        <div class="avatar-cluster">
+          <div class="mini-badge-circle">RX</div>
+          <div class="mini-badge-circle">CL</div>
+          <div class="mini-badge-circle">${bFiles.length}+</div>
+          <div class="dashed-add-circle">+</div>
+        </div>
+        <span>•••</span>
+      </div>
+      <div class="featured-bottom">
+        <div class="featured-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+          </svg>
+          <span>${b.name}</span>
+        </div>
+        <span class="size-pill-white">${formatBytes(bSize)}</span>
+      </div>
+    `;
+    card.onclick = () => {
+      state.activeBucketId = b.id;
+      state.currentFolderId = '';
+      renderAll();
+    };
+    featuredRow.appendChild(card);
+  });
+
+  state.buckets.forEach((b, idx) => {
+    const theme = PALETTE[idx % PALETTE.length];
+    const bFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file');
+    const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
+    const pct = Math.min(100, Math.max(8, Math.round((bSize / (20 * 1024 * 1024)) * 100)));
+
+    const card = document.createElement('div');
+    card.className = `cloud-storage-card ${b.id === state.activeBucketId ? 'active' : ''}`;
+    card.innerHTML = `
+      <div class="cloud-card-icon" style="background:${theme.soft}; color:${theme.color}">
+        ${theme.code}
+      </div>
+      <div class="cloud-card-name-row">
+        <span class="cloud-card-name">${b.name}</span>
+        <span class="cloud-card-files">${bFiles.length} Files</span>
+      </div>
+      <div class="cloud-card-quota">${formatBytes(bSize)} / 20 MB</div>
+      <div class="mini-progress-bg">
+        <div class="mini-progress-fill" style="width:${pct}%; background:${theme.color}"></div>
+      </div>
+    `;
+    card.onclick = () => {
+      state.activeBucketId = b.id;
+      state.currentFolderId = '';
+      renderAll();
+    };
+    cloudGrid.appendChild(card);
+  });
+}
+
+function renderBreadcrumbAndFolders() {
+  const crumbEl = document.getElementById('activePathBreadcrumb');
+  const foldersGrid = document.getElementById('foldersGrid');
+  const folderCountLabel = document.getElementById('folderCountLabel');
+  const targetPathText = document.getElementById('targetPathText');
+
+  const activeBucket = state.buckets.find((b) => b.id === state.activeBucketId);
+  foldersGrid.innerHTML = '';
+
+  if (!activeBucket) {
+    crumbEl.innerHTML = '';
+    targetPathText.textContent = '-';
+    return;
+  }
+
+  const chain = [];
+  let cur = state.items.find((i) => i.id === state.currentFolderId);
+  while (cur) {
+    chain.unshift(cur);
+    cur = state.items.find((i) => i.id === cur.parentId);
+  }
+
+  let html = `<span class="${chain.length === 0 ? 'crumb-current' : 'crumb-btn'}" data-id="">${activeBucket.name}</span>`;
+  chain.forEach((f, idx) => {
+    const isLast = idx === chain.length - 1;
+    html += `<span>/</span><span class="${isLast ? 'crumb-current' : 'crumb-btn'}" data-id="${f.id}">${f.name}</span>`;
+  });
+  crumbEl.innerHTML = html;
+
+  crumbEl.querySelectorAll('.crumb-btn').forEach((btn) => {
+    btn.onclick = () => {
+      state.currentFolderId = btn.dataset.id || '';
+      renderAll();
+    };
+  });
+
+  targetPathText.textContent = `${activeBucket.name}/${getFolderPath(state.currentFolderId)}`;
+
+  const query = state.searchQuery.trim().toLowerCase();
+  const folders = state.items
+    .filter((i) => {
+      if (i.bucketId !== activeBucket.id || i.type !== 'folder') return false;
+      if (query) return i.name.toLowerCase().includes(query);
+      return (i.parentId || '') === (state.currentFolderId || '');
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  folderCountLabel.textContent = `${folders.length} Folders`;
+
+  folders.forEach((folder, idx) => {
+    const theme = PALETTE[idx % PALETTE.length];
+    const childCount = state.items.filter((i) => i.parentId === folder.id).length;
+    const tile = document.createElement('div');
+    tile.className = 'folder-tile';
+    tile.innerHTML = `
+      <div class="folder-tile-left">
+        <div class="folder-square-icon" style="background:${theme.color}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+          </svg>
+        </div>
+        <div class="folder-tile-info">
+          <div class="folder-tile-name">${folder.name}</div>
+          <div class="folder-tile-count">${childCount} Items</div>
+        </div>
+      </div>
+      <button class="btn-del-tiny" title="Hapus folder">&times;</button>
+    `;
+
+    tile.onclick = (e) => {
+      if (e.target.closest('.btn-del-tiny')) return;
+      state.currentFolderId = folder.id;
+      state.searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('btnClearSearch').classList.add('hidden');
+      renderAll();
+    };
+
+    tile.querySelector('.btn-del-tiny').onclick = (e) => {
+      e.stopPropagation();
+      deleteItem(folder);
+    };
+
+    foldersGrid.appendChild(tile);
+  });
+}
+
+function renderFilesList() {
+  const listEl = document.getElementById('filesListContainer');
+  const emptyBox = document.getElementById('emptyFilesState');
+  const searchTag = document.getElementById('searchStatusLabel');
+  listEl.innerHTML = '';
+
+  const activeBucket = state.buckets.find((b) => b.id === state.activeBucketId);
+  if (!activeBucket) {
+    emptyBox.classList.remove('hidden');
+    return;
+  }
+
+  const query = state.searchQuery.trim().toLowerCase();
+  const files = state.items
+    .filter((i) => {
+      if (i.bucketId !== activeBucket.id || i.type !== 'file') return false;
+      if (query) return i.name.toLowerCase().includes(query);
+      return (i.parentId || '') === (state.currentFolderId || '');
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  if (query) {
+    searchTag.classList.remove('hidden');
+    searchTag.textContent = `Hasil pencarian "${state.searchQuery}": ${files.length} file`;
+  } else {
+    searchTag.classList.add('hidden');
+  }
+
+  if (files.length === 0) {
+    emptyBox.classList.remove('hidden');
+    return;
+  }
+
+  emptyBox.classList.add('hidden');
+
+  if (!state.selectedFileId || !files.some((f) => f.id === state.selectedFileId)) {
+    state.selectedFileId = files[0].id;
+  }
+
+  files.forEach((file) => {
+    const st = getFileStyle(file.name);
+    const parts = file.name.split('.');
+    const ext = parts.pop();
+    const baseName = parts.join('.');
+    const pathStr = `/${getFolderPath(file.parentId)}`;
+
+    const row = document.createElement('div');
+    row.className = `file-row-card ${file.id === state.selectedFileId ? 'selected' : ''}`;
+    row.innerHTML = `
+      <div class="file-name-cell">
+        <div class="file-type-square ${st.cls}">${st.label}</div>
+        <div class="file-title-wrap">${baseName}<span>.${ext}</span></div>
+      </div>
+      <div class="file-col-muted">${formatBytes(file.size)}</div>
+      <div class="file-col-muted">${pathStr}</div>
+      <div class="file-col-muted">${formatDate(file.updatedAt)}</div>
+      <div class="text-right">
+        <button class="btn-del-tiny" title="Hapus file">Hapus</button>
+      </div>
+    `;
+
+    row.onclick = (e) => {
+      if (e.target.closest('.btn-del-tiny')) return;
+      state.selectedFileId = file.id;
+      renderFilesList();
+      renderRightPanel();
+    };
+
+    row.querySelector('.btn-del-tiny').onclick = (e) => {
+      e.stopPropagation();
+      deleteItem(file);
+    };
+
+    listEl.appendChild(row);
+  });
+}
+
+async function renderRightPanel() {
+  const allFiles = state.items.filter((i) => i.type === 'file');
+  const totalBytes = allFiles.reduce((s, f) => s + (f.size || 0), 0);
+  const maxCapacity = 1024 * 1024 * 1024;
+  const pct = totalBytes === 0 ? 0 : Math.min(100, Math.max(1, Math.round((totalBytes / maxCapacity) * 100)));
+
+  document.getElementById('donutPercentText').textContent = `${pct}%`;
+  document.getElementById('donutTotalBytes').textContent = formatBytes(totalBytes);
+
+  const breakdownEl = document.getElementById('bucketBreakdownList');
+  breakdownEl.innerHTML = '';
+
+  const topThree = state.buckets.slice(0, 3);
+  const segments = [];
+  let cursorPct = 0;
+
+  topThree.forEach((b, idx) => {
+    const theme = PALETTE[idx % PALETTE.length];
+    const bBytes = state.items
+      .filter((i) => i.bucketId === b.id && i.type === 'file')
+      .reduce((s, f) => s + (f.size || 0), 0);
+    const share = totalBytes > 0 ? Math.round((bBytes / totalBytes) * 100) : Math.round(100 / Math.max(1, topThree.length));
+
+    segments.push(`${theme.color} ${cursorPct}% ${cursorPct + share}%`);
+    cursorPct += share;
+
+    const item = document.createElement('div');
+    item.innerHTML = `
+      <div class="breakdown-item-head">
+        <span>${b.name}</span>
+        <span>${totalBytes > 0 ? share : 0}%</span>
+      </div>
+      <div class="mini-progress-bg">
+        <div class="mini-progress-fill" style="width:${totalBytes > 0 ? share : 15}%; background:${theme.color}"></div>
+      </div>
+    `;
+    breakdownEl.appendChild(item);
+  });
+
+  if (segments.length > 0) {
+    document.getElementById('storageDonutChart').style.background = `conic-gradient(${segments.join(', ')})`;
+  }
+
+  const selectedFile = state.items.find((i) => i.id === state.selectedFileId && i.type === 'file');
+  const thumbBox = document.getElementById('previewThumbnailBox');
+  const nameEl = document.getElementById('previewFileName');
+  const typeEl = document.getElementById('previewFileType');
+  const sizeEl = document.getElementById('previewFileSize');
+  const locEl = document.getElementById('previewFileLocation');
+  const dlBtn = document.getElementById('btnDownloadSelected');
+
+  if (!selectedFile) {
+    thumbBox.innerHTML = `<div class="preview-placeholder"><span>Pilih file untuk melihat pratinjau</span></div>`;
+    nameEl.textContent = 'Belum ada file dipilih';
+    typeEl.textContent = '—';
+    sizeEl.textContent = '0 B';
+    locEl.textContent = 'Klik salah satu file pada daftar untuk melihat detail & mengunduh.';
+    dlBtn.classList.add('hidden');
+    return;
+  }
+
+  const st = getFileStyle(selectedFile.name);
+  const bucketObj = state.buckets.find((b) => b.id === selectedFile.bucketId);
+  const ext = selectedFile.name.split('.').pop().toLowerCase();
+
+  nameEl.textContent = selectedFile.name;
+  typeEl.textContent = st.type;
+  sizeEl.textContent = formatBytes(selectedFile.size);
+  locEl.textContent = `${bucketObj ? bucketObj.name : ''}/${getFolderPath(selectedFile.parentId)}`;
+  thumbBox.innerHTML = `<div class="preview-placeholder"><span>Memuat pratinjau...</span></div>`;
+
+  const { data: signed } = await sb.storage.from(STORAGE_BUCKET).createSignedUrl(selectedFile.storagePath, 120);
+  const fileUrl = signed ? signed.signedUrl : '';
+
+  if (fileUrl && ['jpg', 'jpeg', 'png'].includes(ext)) {
+    thumbBox.innerHTML = `<img src="${fileUrl}" alt="${selectedFile.name}" />`;
+  } else if (fileUrl && ext === 'pdf') {
+    thumbBox.innerHTML = `<iframe src="${fileUrl}"></iframe>`;
+  } else {
+    thumbBox.innerHTML = `<div class="preview-placeholder"><span>${st.type}<br/>Tersimpan di Supabase</span></div>`;
+  }
+
+  dlBtn.classList.remove('hidden');
+  dlBtn.onclick = async () => {
+    if (!fileUrl) return;
+    const res = await fetch(fileUrl);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = selectedFile.name;
+    a.click();
+  };
+}
+
+function renderAll() {
+  renderSidebar();
+  renderFeaturedAndCloudCards();
+  renderBreadcrumbAndFolders();
+  renderFilesList();
+  renderRightPanel();
+}
+
+function openModal(mode) {
+  state.modalMode = mode;
+  const overlay = document.getElementById('modalOverlay');
+  const title = document.getElementById('modalTitle');
+  const label = document.getElementById('modalLabel');
+  const input = document.getElementById('modalInput');
+  const descGroup = document.getElementById('modalDescGroup');
+
+  input.value = '';
+  document.getElementById('modalDescInput').value = '';
+
+  if (mode === 'bucket') {
+    title.textContent = 'Buat Bucket Storage Baru';
+    label.textContent = 'Nama Bucket';
+    input.placeholder = 'contoh: bucket-akademik';
+    descGroup.classList.remove('hidden');
+  } else {
+    title.textContent = 'Buat Folder Baru';
+    label.textContent = 'Nama Folder';
+    input.placeholder = 'contoh: Data_Mahasiswa';
+    descGroup.classList.add('hidden');
+  }
+
+  overlay.classList.remove('hidden');
+  setTimeout(() => input.focus(), 50);
+}
+
+async function handleModalSubmit(e) {
+  e.preventDefault();
+  if (!state.user) return;
+  const val = document.getElementById('modalInput').value.trim();
+  if (!val) return;
+
+  if (state.modalMode === 'bucket') {
+    const clean = val.toLowerCase().replace(/\s+/g, '-');
+    const id = makeId('bkt');
+    const { error } = await sb.from('buckets').insert({
+      id,
+      user_id: state.user.id,
+      name: clean,
+      description: document.getElementById('modalDescInput').value.trim() || 'Penyimpanan objek cloud',
+      created_at: Date.now()
+    });
+    if (error) {
+      showToast(error.message || 'Gagal membuat bucket');
+      return;
+    }
+    state.activeBucketId = id;
+    state.currentFolderId = '';
+    showToast(`Bucket "${clean}" tersimpan`);
+  } else {
+    if (!state.activeBucketId) return;
+    const { error } = await sb.from('storage_items').insert({
+      id: makeId('fld'),
+      user_id: state.user.id,
+      bucket_id: state.activeBucketId,
+      parent_id: state.currentFolderId || '',
+      type: 'folder',
+      name: val,
+      updated_at: Date.now()
+    });
+    if (error) {
+      showToast('Gagal membuat folder');
+      return;
+    }
+    showToast(`Folder "${val}" tersimpan`);
+  }
+
+  document.getElementById('modalOverlay').classList.add('hidden');
+  await refreshData();
+}
+
+async function handleFilesUpload(fileList) {
+  if (!state.user || !state.activeBucketId) {
+    showToast('Pilih bucket terlebih dahulu!');
+    return;
+  }
+
+  const allowed = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
+  let uploadedCount = 0;
+
+  for (const file of Array.from(fileList)) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!allowed.includes(ext)) {
+      showToast(`Format .${ext} tidak didukung`);
+      continue;
+    }
+
+    const itemId = makeId('fil');
+    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `${state.user.id}/${state.activeBucketId}/${itemId}_${cleanName}`;
+
+    const { error: upErr } = await sb.storage.from(STORAGE_BUCKET).upload(storagePath, file, {
+      contentType: file.type || 'application/octet-stream',
+      upsert: false
+    });
+    if (upErr) {
+      showToast(`Upload gagal: ${upErr.message}`);
+      continue;
+    }
+
+    const { error: dbErr } = await sb.from('storage_items').insert({
+      id: itemId,
+      user_id: state.user.id,
+      bucket_id: state.activeBucketId,
+      parent_id: state.currentFolderId || '',
+      type: 'file',
+      name: file.name,
+      mime_type: file.type || 'application/octet-stream',
+      size: file.size,
+      storage_path: storagePath,
+      updated_at: Date.now()
+    });
+
+    if (!dbErr) {
+      state.selectedFileId = itemId;
+      uploadedCount++;
+    }
+  }
+
+  if (uploadedCount > 0) {
+    showToast(`${uploadedCount} file berhasil diunggah ke Supabase`);
+    await refreshData();
+  }
+}
+
+function collectDescendantFolders(folderId) {
+  const result = [folderId];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const it of state.items) {
+      if (it.type === 'folder' && result.includes(it.parentId) && !result.includes(it.id)) {
+        result.push(it.id);
+        added = true;
+      }
+    }
+  }
+  return result;
+}
+
+async function deleteItem(item) {
+  if (!confirm(`Hapus "${item.name}"?`)) return;
+
+  if (item.type === 'folder') {
+    const folderIds = collectDescendantFolders(item.id);
+    const filesInside = state.items.filter((i) => i.type === 'file' && folderIds.includes(i.parentId) && i.storagePath);
+    if (filesInside.length > 0) {
+      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storage_path));
+    }
+    await sb.from('storage_items').delete().in('parent_id', folderIds);
+    await sb.from('storage_items').delete().in('id', folderIds);
+  } else {
+    if (item.storagePath) {
+      await sb.storage.from(STORAGE_BUCKET).remove([item.storagePath]);
+    }
+    await sb.from('storage_items').delete().eq('id', item.id);
+  }
+
+  showToast(`"${item.name}" dihapus`);
+  await refreshData();
+}
+
+async function deleteActiveBucket() {
+  const b = state.buckets.find((x) => x.id === state.activeBucketId);
+  if (!b) return;
+  if (!confirm(`Hapus bucket "${b.name}" beserta seluruh isinya?`)) return;
+
+  const bucketFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file' && i.storagePath);
+  if (bucketFiles.length > 0) {
+    await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storage_path));
+  }
+
+  await sb.from('buckets').delete().eq('id', b.id);
+  showToast(`Bucket "${b.name}" dihapus`);
+  await refreshData();
+}
+
+function syncAuthUI(user) {
+  state.user = user;
+  const authOverlay = document.getElementById('authOverlay');
+  if (!user) {
+    authOverlay.classList.remove('hidden');
+    document.getElementById('userEmailLabel').textContent = 'Belum Masuk';
+  } else {
+    authOverlay.classList.add('hidden');
+    document.getElementById('userEmailLabel').textContent = user.email || 'Pengguna Aktif';
+    refreshData();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  document.getElementById('copyrightYear').textContent = year;
+  document.querySelectorAll('.js-year').forEach((el) => {
+    el.textContent = year;
+  });
+  document.getElementById('currentDateText').textContent = formatDate(now);
+
+  const { data: sessionData } = await sb.auth.getSession();
+  syncAuthUI(sessionData.session ? sessionData.session.user : null);
+
+  sb.auth.onAuthStateChange((_event, session) => {
+    syncAuthUI(session ? session.user : null);
+  });
+
+  document.getElementById('btnToggleAuthMode').onclick = () => {
+    state.isRegisterMode = !state.isRegisterMode;
+    document.getElementById('authTitle').textContent = state.isRegisterMode
+      ? 'Daftar Akun — REXTER CLOUD STORAGE'
+      : 'Masuk — REXTER CLOUD STORAGE';
+    document.getElementById('btnSubmitAuth').textContent = state.isRegisterMode ? 'Daftar' : 'Masuk';
+    document.getElementById('btnToggleAuthMode').textContent = state.isRegisterMode
+      ? 'Sudah punya akun? Masuk'
+      : 'Belum punya akun? Daftar';
+  };
+
+  document.getElementById('authForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value;
+
+    if (state.isRegisterMode) {
+      const { error } = await sb.auth.signUp({ email, password });
+      if (error) {
+        showToast(error.message);
+      } else {
+        showToast('Akun terdaftar. Cek email jika verifikasi aktif atau langsung masuk.');
+      }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        showToast(error.message || 'Email atau password salah');
+      } else {
+        showToast('Berhasil masuk');
+      }
+    }
+  };
+
+  document.getElementById('btnLogout').onclick = async () => {
+    await sb.auth.signOut();
+    showToast('Anda telah keluar');
+  };
+
+  document.getElementById('btnOpenCreateBucket').onclick = () => openModal('bucket');
+  document.getElementById('btnOpenCreateFolder').onclick = () => openModal('folder');
+  document.getElementById('btnCloseModal').onclick = () => document.getElementById('modalOverlay').classList.add('hidden');
+  document.getElementById('btnCancelModal').onclick = () => document.getElementById('modalOverlay').classList.add('hidden');
+  document.getElementById('modalForm').onsubmit = handleModalSubmit;
+  document.getElementById('btnDeleteBucket').onclick = deleteActiveBucket;
+
+  document.getElementById('btnSeedDefault').onclick = async () => {
+    if (confirm('Pulihkan preset bucket & struktur folder untuk akun ini?')) {
+      await seedDefaultForUser(true);
+      await refreshData();
+      showToast('Preset bucket & folder berhasil dipulihkan');
+    }
+  };
+
+  const fileInput = document.getElementById('fileInput');
+  const dropZone = document.getElementById('dropZone');
+
+  document.getElementById('btnTriggerUpload').onclick = () => fileInput.click();
+  document.getElementById('btnQuickUploadRight').onclick = () => fileInput.click();
+  dropZone.onclick = () => fileInput.click();
+
+  fileInput.onchange = (e) => {
+    handleFilesUpload(e.target.files);
+    fileInput.value = '';
+  };
+
+  dropZone.ondragover = (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  };
+  dropZone.ondragleave = () => dropZone.classList.remove('dragover');
+  dropZone.ondrop = (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFilesUpload(e.dataTransfer.files);
+  };
+
+  const searchInput = document.getElementById('searchInput');
+  const btnClear = document.getElementById('btnClearSearch');
+  searchInput.oninput = (e) => {
+    state.searchQuery = e.target.value;
+    btnClear.classList.toggle('hidden', !state.searchQuery);
+    renderBreadcrumbAndFolders();
+    renderFilesList();
+  };
+  btnClear.onclick = () => {
+    state.searchQuery = '';
+    searchInput.value = '';
+    btnClear.classList.add('hidden');
+    renderBreadcrumbAndFolders();
+    renderFilesList();
+  };
+});

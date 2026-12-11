@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REXTER CLOUD STORAGE — Multi-User Cloud Vault</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="cloudz-app">
+    <aside class="left-sidebar">
+      <div class="brand-header">
+        <div class="brand-logo-box">R</div>
+        <div class="brand-text">
+          <span>REXTER</span>
+          <strong>CLOUD STORAGE</strong>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-header">
+          <span>BUCKET STORAGE</span>
+          <button id="btnOpenCreateBucket" class="btn-mini-add" title="Buat Bucket Baru">+ Baru</button>
+        </div>
+        <nav id="bucketNavList" class="nav-list"></nav>
+      </div>
+
+      <div class="sidebar-promo-card">
+        <h4>Workspace Preset</h4>
+        <p>Pulihkan struktur bucket &amp; folder bawaan akun kamu.</p>
+        <button id="btnSeedDefault" class="btn-dark-pill">Reset Preset</button>
+      </div>
+
+      <button id="btnDeleteBucket" class="btn-sidebar-danger">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+        <span>Hapus Bucket Aktif</span>
+      </button>
+
+      <footer class="sidebar-copyright">
+        &copy; <span id="copyrightYear">2026</span> Rafli Praditta.<br />
+        All rights reserved.
+      </footer>
+    </aside>
+
+    <main class="center-workspace">
+      <header class="center-topbar">
+        <div class="search-pill">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="searchInput" placeholder="Cari nama file atau folder..." autocomplete="off" />
+          <button id="btnClearSearch" class="clear-search-btn hidden">&times;</button>
+        </div>
+
+        <div class="topbar-buttons">
+          <button id="btnOpenCreateFolder" class="btn-outline-pill">
+            <span class="circle-plus">+</span>
+            <span>Folder Baru</span>
+          </button>
+
+          <button id="btnTriggerUpload" class="btn-black-pill">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span>Upload</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="featuredCardsRow" class="featured-grid"></div>
+
+      <section class="content-block">
+        <div class="block-header">
+          <h3>My Cloud Buckets</h3>
+          <span id="activePathBreadcrumb" class="breadcrumb-inline"></span>
+        </div>
+        <div id="myCloudCards" class="cloud-cards-grid"></div>
+      </section>
+
+      <div id="dropZone" class="upload-drop-bar">
+        <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" hidden />
+        <div class="drop-bar-left">
+          <span class="drop-tag">DRAG &amp; DROP</span>
+          <span>Seret file ke sini untuk mengunggah ke <strong id="targetPathText">bucket-akademik/</strong></span>
+        </div>
+        <span class="drop-browse-link">Pilih File (PDF, DOCX, XLSX, JPG)</span>
+      </div>
+
+      <section class="content-block">
+        <div class="block-header">
+          <h3>Folders</h3>
+          <span id="folderCountLabel" class="muted-count">0 Folders</span>
+        </div>
+        <div id="foldersGrid" class="folders-row-grid"></div>
+      </section>
+
+      <section class="content-block">
+        <div class="block-header">
+          <h3>Files</h3>
+          <span id="searchStatusLabel" class="search-tag hidden"></span>
+        </div>
+
+        <div class="files-list-wrapper">
+          <div class="files-table-head">
+            <span>Name</span>
+            <span>Size</span>
+            <span>Bucket / Path</span>
+            <span>Last Modified</span>
+            <span class="text-right">Action</span>
+          </div>
+          <div id="filesListContainer" class="files-rows"></div>
+          <div id="emptyFilesState" class="empty-box hidden">
+            Belum ada file di direktori ini. Seret file atau klik tombol <strong>Upload</strong> di atas.
+          </div>
+        </div>
+      </section>
+
+      <footer class="workspace-footer">
+        <span>REXTER CLOUD STORAGE</span>
+        <span>&copy; <span class="js-year">2026</span> Rafli Praditta</span>
+      </footer>
+    </main>
+
+    <aside class="right-panel">
+      <div class="right-top-meta">
+        <div>
+          <div id="userEmailLabel" class="day-title">Akun Aktif</div>
+          <div id="currentDateText" class="date-sub">11 Desember 2026</div>
+        </div>
+        <button id="btnLogout" class="btn-outline-pill" style="padding:6px 12px; font-size:12px;">Keluar</button>
+      </div>
+
+      <div class="donut-widget">
+        <div id="storageDonutChart" class="donut-ring">
+          <div class="donut-hole">
+            <span id="donutPercentText">0%</span>
+            <small id="donutTotalBytes">0 B</small>
+          </div>
+        </div>
+      </div>
+
+      <div id="bucketBreakdownList" class="breakdown-list"></div>
+
+      <p class="storage-caption">
+        Data bucket dan file terisolasi per akun pengguna di Supabase.
+      </p>
+
+      <button id="btnQuickUploadRight" class="btn-black-full">Upload Dokumen Baru</button>
+
+      <div class="file-preview-section">
+        <h4>File Preview</h4>
+        <div id="previewThumbnailBox" class="preview-banner-card">
+          <div class="preview-placeholder">
+            <span>Pilih file untuk melihat pratinjau</span>
+          </div>
+        </div>
+
+        <div id="previewMetaBox" class="preview-meta">
+          <div class="preview-filename" id="previewFileName">Belum ada file dipilih</div>
+          <div class="preview-badges">
+            <span class="meta-chip" id="previewFileType">—</span>
+            <span class="meta-chip" id="previewFileSize">0 B</span>
+          </div>
+          <div class="preview-desc-label">Lokasi Penyimpanan</div>
+          <p class="preview-desc-text" id="previewFileLocation">Klik salah satu file pada daftar untuk melihat detail &amp; mengunduh.</p>
+          <button id="btnDownloadSelected" class="btn-outline-full hidden">Unduh File</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal Bucket / Folder -->
+  <div id="modalOverlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle">Buat Bucket Baru</h3>
+        <button id="btnCloseModal" class="close-modal">&times;</button>
+      </div>
+      <form id="modalForm">
+        <div class="modal-body">
+          <label id="modalLabel" for="modalInput">Nama Bucket</label>
+          <input type="text" id="modalInput" placeholder="bucket-akademik" required autocomplete="off" />
+          <p id="modalHint" class="modal-hint">Gunakan huruf kecil tanpa spasi.</p>
+          <div id="modalDescGroup" class="mt-12">
+            <label for="modalDescInput">Deskripsi Fungsi</label>
+            <input type="text" id="modalDescInput" placeholder="Penyimpanan data mahasiswa" autocomplete="off" />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btnCancelModal" class="btn-outline-pill">Batal</button>
+          <button type="submit" class="btn-black-pill">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Login / Register -->
+  <div id="authOverlay" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="authTitle">Masuk — REXTER CLOUD STORAGE</h3>
+      </div>
+      <form id="authForm">
+        <div class="modal-body">
+          <label for="authEmail">Email</label>
+          <input type="email" id="authEmail" placeholder="nama@email.com" required autocomplete="email" />
+          <div class="mt-12">
+            <label for="authPassword">Password</label>
+            <input type="password" id="authPassword" placeholder="Minimal 6 karakter" required minlength="6" autocomplete="current-password" />
+          </div>
+          <p id="authHint" class="modal-hint">Setiap akun memiliki bucket, folder, dan file terpisah.</p>
+        </div>
+        <div class="modal-foot" style="justify-content:space-between;">
+          <button type="button" id="btnToggleAuthMode" class="btn-outline-pill">Belum punya akun? Daftar</button>
+          <button type="submit" id="btnSubmitAuth" class="btn-black-pill">Masuk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
