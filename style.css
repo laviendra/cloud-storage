@@ -1,5 +1,5 @@
-const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
-const SUPABASE_ANON_KEY = 'YOUR-SUPABASE-ANON-KEY';
+const SUPABASE_URL = 'https://bgrxrvjyusiojhswyyti.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_z2IKqsAWbQ0E5Xj7haUxxQ_KvEosrkU';
 const STORAGE_BUCKET = 'rexter-vault';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -88,7 +88,7 @@ async function seedDefaultForUser(forceReset = false) {
   if (forceReset) {
     const existingFiles = state.items.filter((i) => i.type === 'file' && i.storage_path);
     if (existingFiles.length > 0) {
-      await sb.storage.from(STORAGE_BUCKET).remove(existingFiles.map((f) => f.storage_path));
+      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storagePath));
     }
     await sb.from('storage_items').delete().eq('user_id', uid);
     await sb.from('buckets').delete().eq('user_id', uid);
