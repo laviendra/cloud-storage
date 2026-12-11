@@ -30,17 +30,19 @@
       </div>
 
       <div class="sidebar-promo-card">
-        <h4>Workspace Preset</h4>
-        <p>Pulihkan struktur bucket &amp; folder bawaan akun kamu.</p>
+        <div>
+          <h4>Workspace Preset</h4>
+          <p>Pulihkan struktur bucket &amp; folder bawaan akun kamu.</p>
+        </div>
         <button id="btnSeedDefault" class="btn-dark-pill">Reset Preset</button>
       </div>
 
       <button id="btnDeleteBucket" class="btn-sidebar-danger">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
         </svg>
-        <span>Hapus Bucket Aktif</span>
+        <span>Hapus Bucket</span>
       </button>
 
       <footer class="sidebar-copyright">
@@ -56,7 +58,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="searchInput" placeholder="Cari nama file atau folder..." autocomplete="off" />
+          <input type="text" id="searchInput" placeholder="Cari file atau folder..." autocomplete="off" />
           <button id="btnClearSearch" class="clear-search-btn hidden">&times;</button>
         </div>
 
@@ -91,9 +93,9 @@
         <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" hidden />
         <div class="drop-bar-left">
           <span class="drop-tag">UPLOAD</span>
-          <span>Unggah ke <strong id="targetPathText">bucket-akademik/</strong></span>
+          <span>Ke <strong id="targetPathText">bucket-akademik/</strong></span>
         </div>
-        <span class="drop-browse-link">Pilih File (PDF, DOCX, XLSX, JPG)</span>
+        <span class="drop-browse-link">Pilih File</span>
       </div>
 
       <section class="content-block">
@@ -120,7 +122,7 @@
           </div>
           <div id="filesListContainer" class="files-rows"></div>
           <div id="emptyFilesState" class="empty-box hidden">
-            Belum ada file di direktori ini. Seret file atau klik tombol <strong>Upload</strong> di atas.
+            Belum ada file di direktori ini. Klik <strong>Upload</strong> untuk menambah file.
           </div>
         </div>
       </section>
@@ -143,11 +145,28 @@
         </div>
       </div>
 
-      <div class="donut-widget">
-        <div id="storageDonutChart" class="donut-ring">
-          <div class="donut-hole">
-            <span id="donutPercentText">0%</span>
-            <small id="donutTotalBytes">0 B</small>
+      <div class="storage-summary-box">
+        <div class="donut-widget">
+          <div id="storageDonutChart" class="donut-ring">
+            <div class="donut-hole">
+              <span id="donutPercentText">0%</span>
+              <small id="donutTotalBytes">0 B</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="storage-quota-meta">
+          <div class="quota-row">
+            <span>Kapasitas Terpakai</span>
+            <strong id="quotaUsedText">0 B</strong>
+          </div>
+          <div class="quota-row">
+            <span>Batas Kapasitas</span>
+            <strong id="quotaLimitText">1 GB (1024 MB)</strong>
+          </div>
+          <div class="quota-row">
+            <span>Sisa Kapasitas</span>
+            <strong id="quotaRemainingText">1 GB</strong>
           </div>
         </div>
       </div>
@@ -155,7 +174,7 @@
       <div id="bucketBreakdownList" class="breakdown-list"></div>
 
       <p class="storage-caption">
-        Data bucket dan file terisolasi per akun pengguna di Supabase.
+        Kapasitas mengacu pada kuota Storage Supabase Free (1 GB). Data tiap akun terpisah.
       </p>
 
       <button id="btnQuickUploadRight" class="btn-black-full">Upload Dokumen Baru</button>
@@ -207,7 +226,7 @@
     </div>
   </div>
 
-  <!-- Modal Profil Pengguna -->
+  <!-- Modal Profil Pengguna (Tanpa User ID) -->
   <div id="profileOverlay" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-head">
@@ -216,8 +235,8 @@
       </div>
       <form id="profileForm">
         <div class="modal-body">
-          <label for="profileNameInput">Nama Tampilan (Display Name)</label>
-          <input type="text" id="profileNameInput" placeholder="Masukkan nama lengkap kamu" autocomplete="name" />
+          <label for="profileNameInput">Nama Tampilan</label>
+          <input type="text" id="profileNameInput" placeholder="Masukkan nama kamu" autocomplete="name" />
 
           <div class="mt-12">
             <label>Email Akun</label>
@@ -225,13 +244,8 @@
           </div>
 
           <div class="mt-12">
-            <label>User ID (Supabase Auth)</label>
-            <p id="profileUidText" class="uid-mono">—</p>
-          </div>
-
-          <div class="mt-12">
-            <label>Ringkasan Workspace</label>
-            <p id="profileStatsText" class="preview-desc-text">0 Bucket • 0 File</p>
+            <label>Kapasitas Penyimpanan</label>
+            <p id="profileStatsText" class="preview-desc-text">0 B / 1 GB • 0 Bucket • 0 File</p>
           </div>
         </div>
         <div class="modal-foot">

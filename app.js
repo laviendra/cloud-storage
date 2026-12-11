@@ -1,6 +1,7 @@
 const SUPABASE_URL = 'https://bgrxrvjyusiojhswyyti.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_z2IKqsAWbQ0E5Xj7haUxxQ_KvEosrkU';
 const STORAGE_BUCKET = 'rexter-vault';
+const MAX_STORAGE_BYTES = 1024 * 1024 * 1024; // 1 GB (1024 MB) Supabase Free Storage
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -195,7 +196,7 @@ function renderSidebar() {
     div.className = `nav-bucket-item ${isActive ? 'active' : ''}`;
     div.innerHTML = `
       <div class="nav-item-left">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
           <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
           <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
@@ -261,7 +262,7 @@ function renderFeaturedAndCloudCards() {
     const theme = PALETTE[idx % PALETTE.length];
     const bFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file');
     const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
-    const pct = Math.min(100, Math.max(8, Math.round((bSize / (20 * 1024 * 1024)) * 100)));
+    const pct = Math.min(100, Math.max(6, Math.round((bSize / MAX_STORAGE_BYTES) * 100)));
 
     const card = document.createElement('div');
     card.className = `cloud-storage-card ${b.id === state.activeBucketId ? 'active' : ''}`;
@@ -271,9 +272,9 @@ function renderFeaturedAndCloudCards() {
       </div>
       <div class="cloud-card-name-row">
         <span class="cloud-card-name">${b.name}</span>
-        <span class="cloud-card-files">${bFiles.length} Files</span>
+        <span class="cloud-card-files">${bFiles.length} File</span>
       </div>
-      <div class="cloud-card-quota">${formatBytes(bSize)} / 20 MB</div>
+      <div class="cloud-card-quota">${formatBytes(bSize)} / 1 GB</div>
       <div class="mini-progress-bg">
         <div class="mini-progress-fill" style="width:${pct}%; background:${theme.color}"></div>
       </div>
@@ -344,7 +345,7 @@ function renderBreadcrumbAndFolders() {
     tile.innerHTML = `
       <div class="folder-tile-left">
         <div class="folder-square-icon" style="background:${theme.color}">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
             <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
           </svg>
         </div>
@@ -454,11 +455,14 @@ function renderFilesList() {
 async function renderRightPanel() {
   const allFiles = state.items.filter((i) => i.type === 'file');
   const totalBytes = allFiles.reduce((s, f) => s + (f.size || 0), 0);
-  const maxCapacity = 1024 * 1024 * 1024;
-  const pct = totalBytes === 0 ? 0 : Math.min(100, Math.max(1, Math.round((totalBytes / maxCapacity) * 100)));
+  const remainingBytes = Math.max(0, MAX_STORAGE_BYTES - totalBytes);
+  const pct = totalBytes === 0 ? 0 : Math.min(100, Math.max(1, Math.round((totalBytes / MAX_STORAGE_BYTES) * 100)));
 
   document.getElementById('donutPercentText').textContent = `${pct}%`;
-  document.getElementById('donutTotalBytes').textContent = formatBytes(totalBytes);
+  document.getElementById('donutTotalBytes').textContent = `${formatBytes(totalBytes)} / 1 GB`;
+  document.getElementById('quotaUsedText').textContent = formatBytes(totalBytes);
+  document.getElementById('quotaLimitText').textContent = '1 GB (1024 MB)';
+  document.getElementById('quotaRemainingText').textContent = formatBytes(remainingBytes);
 
   const breakdownEl = document.getElementById('bucketBreakdownList');
   breakdownEl.innerHTML = '';
@@ -481,7 +485,7 @@ async function renderRightPanel() {
     item.innerHTML = `
       <div class="breakdown-item-head">
         <span>${b.name}</span>
-        <span>${totalBytes > 0 ? share : 0}%</span>
+        <span>${formatBytes(bBytes)}</span>
       </div>
       <div class="mini-progress-bg">
         <div class="mini-progress-fill" style="width:${totalBytes > 0 ? share : 15}%; background:${theme.color}"></div>
@@ -590,9 +594,8 @@ function openProfileModal() {
 
   document.getElementById('profileNameInput').value = state.user.user_metadata?.full_name || '';
   document.getElementById('profileEmailText').textContent = state.user.email || '—';
-  document.getElementById('profileUidText').textContent = state.user.id || '—';
   document.getElementById('profileStatsText').textContent =
-    `${totalBuckets} Bucket • ${totalFiles} File (${formatBytes(totalBytes)})`;
+    `${formatBytes(totalBytes)} / 1 GB • ${totalBuckets} Bucket • ${totalFiles} File`;
 
   document.getElementById('profileOverlay').classList.remove('hidden');
 }
@@ -648,14 +651,24 @@ async function handleFilesUpload(fileList) {
     return;
   }
 
+  const currentUsed = state.items
+    .filter((i) => i.type === 'file')
+    .reduce((sum, f) => sum + (f.size || 0), 0);
+
   const allowed = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
   let uploadedCount = 0;
+  let runningBytes = currentUsed;
 
   for (const file of Array.from(fileList)) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (!allowed.includes(ext)) {
       showToast(`Format .${ext} tidak didukung`);
       continue;
+    }
+
+    if (runningBytes + file.size > MAX_STORAGE_BYTES) {
+      showToast('Kapasitas penyimpanan 1 GB penuh');
+      break;
     }
 
     const itemId = makeId('fil');
@@ -686,6 +699,7 @@ async function handleFilesUpload(fileList) {
 
     if (!dbErr) {
       state.selectedFileId = itemId;
+      runningBytes += file.size;
       uploadedCount++;
     }
   }
