@@ -14,7 +14,8 @@ let state = {
   searchQuery: '',
   selectedFileId: null,
   modalMode: null,
-  isRegisterMode: false
+  isRegisterMode: false,
+  confirmAction: null
 };
 
 const PALETTE = [
@@ -69,13 +70,26 @@ function formatDate(ts) {
   }).format(new Date(Number(ts)));
 }
 
-function showToast(msg) {
+function showToast(msg, type = 'info') {
   const box = document.getElementById('toastContainer');
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = `toast ${type}`;
   el.textContent = msg;
   box.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function openConfirmModal({ title, message, confirmText = 'Hapus', onConfirm }) {
+  state.confirmAction = onConfirm;
+  document.getElementById('confirmTitle').textContent = title;
+  document.getElementById('confirmMessage').textContent = message;
+  document.getElementById('btnAcceptConfirm').textContent = confirmText;
+  document.getElementById('confirmOverlay').classList.remove('hidden');
+}
+
+function closeConfirmModal() {
+  state.confirmAction = null;
+  document.getElementById('confirmOverlay').classList.add('hidden');
 }
 
 function makeId(prefix) {
@@ -211,7 +225,10 @@ function renderSidebar() {
         </svg>
         <span>${b.name}</span>
       </div>
-      <span class="nav-count-pill">${count}</span>
+      <div class="nav-item-right">
+        <span class="nav-count-pill">${count}</span>
+        <button type="button" class="btn-bucket-x" title="Hapus bucket ${b.name}">&times;</button>
+      </div>
     `;
 
     div.onclick = () => {
@@ -222,6 +239,12 @@ function renderSidebar() {
       document.getElementById('btnClearSearch').classList.add('hidden');
       renderAll();
     };
+
+    div.querySelector('.btn-bucket-x').onclick = (e) => {
+      e.stopPropagation();
+      requestDeleteBucket(b);
+    };
+
     nav.appendChild(div);
   });
 }
@@ -278,8 +301,11 @@ function renderFeaturedAndCloudCards() {
     const card = document.createElement('div');
     card.className = `cloud-storage-card ${b.id === state.activeBucketId ? 'active' : ''}`;
     card.innerHTML = `
-      <div class="cloud-card-icon" style="background:${theme.soft}; color:${theme.color}">
-        ${theme.code}
+      <div class="cloud-card-top-row">
+        <div class="cloud-card-icon" style="background:${theme.soft}; color:${theme.color}">
+          ${theme.code}
+        </div>
+        <button type="button" class="btn-bucket-x" title="Hapus bucket ${b.name}">&times;</button>
       </div>
       <div class="cloud-card-name-row">
         <span class="cloud-card-name">${b.name}</span>
@@ -294,6 +320,10 @@ function renderFeaturedAndCloudCards() {
       state.activeBucketId = b.id;
       state.currentFolderId = '';
       renderAll();
+    };
+    card.querySelector('.btn-bucket-x').onclick = (e) => {
+      e.stopPropagation();
+      requestDeleteBucket(b);
     };
     cloudGrid.appendChild(card);
   });
@@ -378,7 +408,7 @@ function renderBreadcrumbAndFolders() {
           <div class="folder-tile-count">${childCount} Items</div>
         </div>
       </div>
-      <button class="btn-del-tiny" title="Hapus folder">&times;</button>
+      <button type="button" class="btn-del-tiny" title="Hapus folder">&times;</button>
     `;
 
     tile.onclick = (e) => {
@@ -392,7 +422,7 @@ function renderBreadcrumbAndFolders() {
 
     tile.querySelector('.btn-del-tiny').onclick = (e) => {
       e.stopPropagation();
-      deleteItem(folder);
+      requestDeleteItem(folder);
     };
 
     foldersGrid.appendChild(tile);
@@ -456,7 +486,7 @@ function renderFilesList() {
       <div class="file-col-muted">${pathStr}</div>
       <div class="file-col-muted">${formatDate(file.updatedAt)}</div>
       <div class="text-right">
-        <button class="btn-del-tiny" title="Hapus file">Hapus</button>
+        <button type="button" class="btn-del-tiny" title="Hapus file">Hapus</button>
       </div>
     `;
 
@@ -469,7 +499,7 @@ function renderFilesList() {
 
     row.querySelector('.btn-del-tiny').onclick = (e) => {
       e.stopPropagation();
-      deleteItem(file);
+      requestDeleteItem(file);
     };
 
     listEl.appendChild(row);
@@ -569,7 +599,7 @@ async function renderRightPanel() {
   openBtn.onclick = async () => {
     const freshUrl = fileUrl || (await getSignedFileUrl(selectedFile.storagePath));
     if (!freshUrl) {
-      showToast('Gagal membuka tautan file');
+      showToast('Gagal membuka tautan file', 'danger');
       return;
     }
     window.open(freshUrl, '_blank', 'noopener,noreferrer');
@@ -577,13 +607,17 @@ async function renderRightPanel() {
 
   dlBtn.onclick = async () => {
     const freshUrl = fileUrl || (await getSignedFileUrl(selectedFile.storagePath));
-    if (!freshUrl) return;
+    if (!freshUrl) {
+      showToast('Gagal menyiapkan file untuk diunduh', 'danger');
+      return;
+    }
     const res = await fetch(freshUrl);
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = selectedFile.name;
     a.click();
+    showToast(`Mengunduh "${selectedFile.name}"`, 'info');
   };
 }
 
@@ -655,12 +689,12 @@ async function handleModalSubmit(e) {
       created_at: Date.now()
     });
     if (error) {
-      showToast(error.message || 'Gagal membuat bucket');
+      showToast(error.message || 'Gagal membuat bucket', 'danger');
       return;
     }
     state.activeBucketId = id;
     state.currentFolderId = '';
-    showToast(`Bucket "${clean}" tersimpan`);
+    showToast(`Bucket "${clean}" berhasil dibuat`, 'success');
   } else {
     if (!state.activeBucketId) return;
     const { error } = await sb.from('storage_items').insert({
@@ -673,10 +707,10 @@ async function handleModalSubmit(e) {
       updated_at: Date.now()
     });
     if (error) {
-      showToast('Gagal membuat folder');
+      showToast('Gagal membuat folder', 'danger');
       return;
     }
-    showToast(`Folder "${val}" tersimpan`);
+    showToast(`Folder "${val}" berhasil dibuat`, 'success');
   }
 
   document.getElementById('modalOverlay').classList.add('hidden');
@@ -685,7 +719,7 @@ async function handleModalSubmit(e) {
 
 async function handleFilesUpload(fileList) {
   if (!state.user || !state.activeBucketId) {
-    showToast('Pilih bucket terlebih dahulu!');
+    showToast('Pilih bucket terlebih dahulu', 'danger');
     return;
   }
 
@@ -700,12 +734,12 @@ async function handleFilesUpload(fileList) {
   for (const file of Array.from(fileList)) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (!allowed.includes(ext)) {
-      showToast(`Format .${ext} tidak didukung`);
+      showToast(`Format .${ext} tidak didukung`, 'danger');
       continue;
     }
 
     if (runningBytes + file.size > MAX_STORAGE_BYTES) {
-      showToast('Kapasitas penyimpanan 1 GB penuh');
+      showToast('Kapasitas penyimpanan 1 GB penuh', 'danger');
       break;
     }
 
@@ -718,7 +752,7 @@ async function handleFilesUpload(fileList) {
       upsert: false
     });
     if (upErr) {
-      showToast(`Upload gagal: ${upErr.message}`);
+      showToast(`Upload gagal: ${upErr.message}`, 'danger');
       continue;
     }
 
@@ -743,7 +777,7 @@ async function handleFilesUpload(fileList) {
   }
 
   if (uploadedCount > 0) {
-    showToast(`${uploadedCount} file berhasil diunggah ke Supabase`);
+    showToast(`${uploadedCount} file berhasil diunggah`, 'success');
     await refreshData();
   }
 }
@@ -763,41 +797,54 @@ function collectDescendantFolders(folderId) {
   return result;
 }
 
-async function deleteItem(item) {
-  if (!confirm(`Hapus "${item.name}"?`)) return;
+function requestDeleteItem(item) {
+  openConfirmModal({
+    title: item.type === 'folder' ? 'Hapus Folder' : 'Hapus File',
+    message: `Yakin ingin menghapus "${item.name}"? Tindakan ini akan menghapus data terkait di penyimpanan.`,
+    confirmText: 'Hapus',
+    onConfirm: async () => {
+      if (item.type === 'folder') {
+        const folderIds = collectDescendantFolders(item.id);
+        const filesInside = state.items.filter(
+          (i) => i.type === 'file' && folderIds.includes(i.parentId) && i.storagePath
+        );
+        if (filesInside.length > 0) {
+          await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storagePath));
+        }
+        await sb.from('storage_items').delete().in('parent_id', folderIds);
+        await sb.from('storage_items').delete().in('id', folderIds);
+      } else {
+        if (item.storagePath) {
+          await sb.storage.from(STORAGE_BUCKET).remove([item.storagePath]);
+        }
+        await sb.from('storage_items').delete().eq('id', item.id);
+      }
 
-  if (item.type === 'folder') {
-    const folderIds = collectDescendantFolders(item.id);
-    const filesInside = state.items.filter((i) => i.type === 'file' && folderIds.includes(i.parentId) && i.storagePath);
-    if (filesInside.length > 0) {
-      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storagePath));
+      showToast(`"${item.name}" berhasil dihapus`, 'success');
+      await refreshData();
     }
-    await sb.from('storage_items').delete().in('parent_id', folderIds);
-    await sb.from('storage_items').delete().in('id', folderIds);
-  } else {
-    if (item.storagePath) {
-      await sb.storage.from(STORAGE_BUCKET).remove([item.storagePath]);
-    }
-    await sb.from('storage_items').delete().eq('id', item.id);
-  }
-
-  showToast(`"${item.name}" dihapus`);
-  await refreshData();
+  });
 }
 
-async function deleteActiveBucket() {
-  const b = state.buckets.find((x) => x.id === state.activeBucketId);
-  if (!b) return;
-  if (!confirm(`Hapus bucket "${b.name}" beserta seluruh isinya?`)) return;
+function requestDeleteBucket(bucket) {
+  if (!bucket) return;
+  openConfirmModal({
+    title: 'Hapus Bucket',
+    message: `Yakin ingin menghapus bucket "${bucket.name}" beserta seluruh folder dan file di dalamnya?`,
+    confirmText: 'Hapus Bucket',
+    onConfirm: async () => {
+      const bucketFiles = state.items.filter(
+        (i) => i.bucketId === bucket.id && i.type === 'file' && i.storagePath
+      );
+      if (bucketFiles.length > 0) {
+        await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storagePath));
+      }
 
-  const bucketFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file' && i.storagePath);
-  if (bucketFiles.length > 0) {
-    await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storagePath));
-  }
-
-  await sb.from('buckets').delete().eq('id', b.id);
-  showToast(`Bucket "${b.name}" dihapus`);
-  await refreshData();
+      await sb.from('buckets').delete().eq('id', bucket.id);
+      showToast(`Bucket "${bucket.name}" berhasil dihapus`, 'success');
+      await refreshData();
+    }
+  });
 }
 
 function syncAuthUI(user) {
@@ -821,6 +868,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     el.textContent = year;
   });
   document.getElementById('currentDateText').textContent = formatDate(now);
+
+  document.getElementById('btnCloseConfirm').onclick = closeConfirmModal;
+  document.getElementById('btnCancelConfirm').onclick = closeConfirmModal;
+  document.getElementById('btnAcceptConfirm').onclick = async () => {
+    const fn = state.confirmAction;
+    closeConfirmModal();
+    if (typeof fn === 'function') await fn();
+  };
 
   const { data: sessionData } = await sb.auth.getSession();
   syncAuthUI(sessionData.session ? sessionData.session.user : null);
@@ -848,16 +903,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (state.isRegisterMode) {
       const { error } = await sb.auth.signUp({ email, password });
       if (error) {
-        showToast(error.message);
+        showToast(error.message, 'danger');
       } else {
-        showToast('Akun terdaftar. Cek email jika verifikasi aktif atau langsung masuk.');
+        showToast('Akun terdaftar. Silakan masuk atau cek email konfirmasi.', 'success');
       }
     } else {
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) {
-        showToast(error.message || 'Email atau password salah');
+        showToast(error.message || 'Email atau password salah', 'danger');
       } else {
-        showToast('Berhasil masuk');
+        showToast('Berhasil masuk ke akun', 'success');
       }
     }
   };
@@ -878,7 +933,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     if (error) {
-      showToast(error.message || 'Gagal memperbarui profil');
+      showToast(error.message || 'Gagal memperbarui profil', 'danger');
       return;
     }
 
@@ -888,12 +943,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     document.getElementById('profileOverlay').classList.add('hidden');
-    showToast('Profil berhasil disimpan');
+    showToast('Profil berhasil disimpan', 'success');
   };
 
   document.getElementById('btnLogout').onclick = async () => {
     await sb.auth.signOut();
-    showToast('Anda telah keluar');
+    showToast('Anda telah keluar dari akun', 'info');
   };
 
   document.getElementById('btnOpenCreateBucket').onclick = () => openModal('bucket');
@@ -901,14 +956,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('btnCloseModal').onclick = () => document.getElementById('modalOverlay').classList.add('hidden');
   document.getElementById('btnCancelModal').onclick = () => document.getElementById('modalOverlay').classList.add('hidden');
   document.getElementById('modalForm').onsubmit = handleModalSubmit;
-  document.getElementById('btnDeleteBucket').onclick = deleteActiveBucket;
 
-  document.getElementById('btnSeedDefault').onclick = async () => {
-    if (confirm('Pulihkan preset bucket & struktur folder untuk akun ini?')) {
-      await seedDefaultForUser(true);
-      await refreshData();
-      showToast('Preset bucket & folder berhasil dipulihkan');
-    }
+  document.getElementById('btnDeleteBucket').onclick = () => {
+    const activeBucket = state.buckets.find((x) => x.id === state.activeBucketId);
+    requestDeleteBucket(activeBucket);
+  };
+
+  document.getElementById('btnSeedDefault').onclick = () => {
+    openConfirmModal({
+      title: 'Reset Workspace Preset',
+      message: 'Pulihkan preset bucket & struktur folder bawaan? Data bucket dan file yang ada sekarang akan dihapus.',
+      confirmText: 'Reset Preset',
+      onConfirm: async () => {
+        await seedDefaultForUser(true);
+        await refreshData();
+        showToast('Preset bucket & folder berhasil dipulihkan', 'success');
+      }
+    });
   };
 
   const fileInput = document.getElementById('fileInput');

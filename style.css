@@ -191,6 +191,13 @@ body {
   text-overflow: ellipsis;
 }
 
+.nav-item-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
 .nav-count-pill {
   font-size: 11px;
   font-weight: 700;
@@ -199,6 +206,26 @@ body {
   padding: 2px 7px;
   border-radius: 999px;
   flex-shrink: 0;
+}
+
+.btn-bucket-x {
+  border: none;
+  background: transparent;
+  color: var(--text-light);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.btn-bucket-x:hover {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
 }
 
 .sidebar-promo-card {
@@ -581,6 +608,13 @@ body {
 .cloud-storage-card.active {
   border-color: #181b20;
   box-shadow: var(--shadow-card);
+}
+
+.cloud-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .cloud-card-icon {
@@ -1158,6 +1192,25 @@ body {
   background: var(--bg-soft);
 }
 
+.btn-danger-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #e04848;
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-danger-pill:hover {
+  background: #c93838;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1263,9 +1316,18 @@ body {
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 10px 16px;
+  padding: 11px 16px;
   border-radius: var(--radius-sm);
+  border-left: 4px solid var(--accent-blue);
   box-shadow: var(--shadow-card);
+}
+
+.toast.success {
+  border-left-color: var(--accent-green);
+}
+
+.toast.danger {
+  border-left-color: var(--accent-red);
 }
 
 @media (max-width: 1180px) {
@@ -1294,11 +1356,24 @@ body {
     min-height: 100vh;
   }
 
+  /* Ringkas sidebar di HP: hanya logo + chip bucket horizontal */
   .left-sidebar {
     padding: 12px 14px;
     gap: 10px;
     border-right: none;
     border-bottom: 1px solid var(--border-light);
+  }
+
+  .sidebar-promo-card,
+  .btn-sidebar-danger,
+  .sidebar-copyright,
+  .featured-grid,
+  .cloud-cards-grid,
+  .upload-drop-bar,
+  .workspace-footer,
+  .storage-caption,
+  #btnQuickUploadRight {
+    display: none;
   }
 
   .nav-group {
@@ -1325,38 +1400,9 @@ body {
     border: 1px solid var(--border-light);
   }
 
-  .sidebar-promo-card {
-    margin-top: 0;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 12px;
-  }
-
-  .sidebar-promo-card h4 {
-    font-size: 12px;
-  }
-
-  .sidebar-promo-card p,
-  .sidebar-copyright {
-    display: none;
-  }
-
-  .btn-dark-pill {
-    margin-top: 0;
-    padding: 6px 11px;
-    font-size: 11.5px;
-    flex-shrink: 0;
-  }
-
-  .btn-sidebar-danger {
-    padding: 7px 10px;
-    font-size: 11.5px;
-  }
-
   .center-workspace {
-    padding: 14px;
-    gap: 14px;
+    padding: 12px 14px;
+    gap: 12px;
   }
 
   .center-topbar {
@@ -1382,42 +1428,27 @@ body {
     font-size: 12px;
   }
 
-  .featured-grid {
+  .block-header h3 {
+    font-size: 14.5px;
+  }
+
+  /* Folder di HP: horizontal scroll agar tidak memanjang ke bawah */
+  .folders-row-grid {
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .folders-row-grid::-webkit-scrollbar {
     display: none;
   }
 
-  .cloud-cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .cloud-storage-card {
-    padding: 10px 12px;
-    gap: 6px;
-  }
-
-  .cloud-card-icon {
-    width: 28px;
-    height: 28px;
-    font-size: 11px;
-  }
-
-  .folders-row-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
   .folder-tile {
+    flex: 0 0 156px;
     padding: 8px 10px;
-  }
-
-  .upload-drop-bar {
-    padding: 10px 12px;
-    gap: 8px;
-  }
-
-  .drop-browse-link {
-    font-size: 11.5px;
   }
 
   .files-table-head {
@@ -1450,9 +1481,10 @@ body {
     display: none;
   }
 
+  /* Ringkas panel kanan di HP */
   .right-panel {
-    padding: 16px 14px 26px;
-    gap: 14px;
+    padding: 14px;
+    gap: 12px;
   }
 
   .storage-summary-box {
@@ -1462,23 +1494,28 @@ body {
   }
 
   .donut-ring {
-    width: 106px;
-    height: 106px;
-    padding: 10px;
+    width: 96px;
+    height: 96px;
+    padding: 9px;
     flex-shrink: 0;
   }
 
   .donut-hole span {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .donut-hole small {
-    font-size: 10px;
+    font-size: 9.5px;
   }
 
   .storage-quota-meta {
     flex: 1;
     min-width: 0;
+    padding: 10px 12px;
+  }
+
+  .breakdown-list {
+    gap: 8px;
   }
 
   .modal-card {

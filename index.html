@@ -24,7 +24,7 @@
       <div class="nav-group">
         <div class="nav-group-header">
           <span>BUCKET STORAGE</span>
-          <button id="btnOpenCreateBucket" class="btn-mini-add" title="Buat Bucket Baru">+ Baru</button>
+          <button id="btnOpenCreateBucket" class="btn-mini-add" type="button" title="Buat Bucket Baru">+ Baru</button>
         </div>
         <nav id="bucketNavList" class="nav-list"></nav>
       </div>
@@ -34,10 +34,10 @@
           <h4>Workspace Preset</h4>
           <p>Pulihkan struktur bucket &amp; folder bawaan akun kamu.</p>
         </div>
-        <button id="btnSeedDefault" class="btn-dark-pill">Reset Preset</button>
+        <button id="btnSeedDefault" class="btn-dark-pill" type="button">Reset Preset</button>
       </div>
 
-      <button id="btnDeleteBucket" class="btn-sidebar-danger">
+      <button id="btnDeleteBucket" class="btn-sidebar-danger" type="button">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -59,16 +59,16 @@
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
           <input type="text" id="searchInput" placeholder="Cari file atau folder..." autocomplete="off" />
-          <button id="btnClearSearch" class="clear-search-btn hidden">&times;</button>
+          <button id="btnClearSearch" class="clear-search-btn hidden" type="button">&times;</button>
         </div>
 
         <div class="topbar-buttons">
-          <button id="btnOpenCreateFolder" class="btn-outline-pill">
+          <button id="btnOpenCreateFolder" class="btn-outline-pill" type="button">
             <span class="circle-plus">+</span>
             <span>Folder Baru</span>
           </button>
 
-          <button id="btnTriggerUpload" class="btn-black-pill">
+          <button id="btnTriggerUpload" class="btn-black-pill" type="button">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="17 8 12 3 7 8"></polyline>
@@ -143,8 +143,8 @@
           <div id="currentDateText" class="date-sub">11 Desember 2026</div>
         </div>
         <div class="right-top-actions">
-          <button id="btnOpenProfile" class="btn-outline-pill btn-compact">Profil</button>
-          <button id="btnLogout" class="btn-outline-pill btn-compact">Keluar</button>
+          <button id="btnOpenProfile" class="btn-outline-pill btn-compact" type="button">Profil</button>
+          <button id="btnLogout" class="btn-outline-pill btn-compact" type="button">Keluar</button>
         </div>
       </div>
 
@@ -153,7 +153,7 @@
           <div id="storageDonutChart" class="donut-ring">
             <div class="donut-hole">
               <span id="donutPercentText">0%</span>
-              <small id="donutTotalBytes">0 B</small>
+              <small id="donutTotalBytes">0 B / 1 GB</small>
             </div>
           </div>
         </div>
@@ -180,7 +180,7 @@
         Kapasitas mengacu pada kuota Storage Supabase Free (1 GB). Data tiap akun terpisah.
       </p>
 
-      <button id="btnQuickUploadRight" class="btn-black-full">Upload Dokumen Baru</button>
+      <button id="btnQuickUploadRight" class="btn-black-full" type="button">Upload Dokumen Baru</button>
 
       <div class="file-preview-section">
         <h4>File Preview</h4>
@@ -212,7 +212,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h3 id="modalTitle">Buat Bucket Baru</h3>
-        <button id="btnCloseModal" class="close-modal">&times;</button>
+        <button id="btnCloseModal" class="close-modal" type="button">&times;</button>
       </div>
       <form id="modalForm">
         <div class="modal-body">
@@ -237,7 +237,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h3>Profil Pengguna</h3>
-        <button id="btnCloseProfile" class="close-modal">&times;</button>
+        <button id="btnCloseProfile" class="close-modal" type="button">&times;</button>
       </div>
       <form id="profileForm">
         <div class="modal-body">
@@ -283,6 +283,23 @@
           <button type="submit" id="btnSubmitAuth" class="btn-black-pill">Masuk</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Custom -->
+  <div id="confirmOverlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Konfirmasi Tindakan</h3>
+        <button id="btnCloseConfirm" class="close-modal" type="button">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage" class="preview-desc-text"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="btnCancelConfirm" class="btn-outline-pill">Batal</button>
+        <button type="button" id="btnAcceptConfirm" class="btn-danger-pill">Hapus</button>
+      </div>
     </div>
   </div>
 
