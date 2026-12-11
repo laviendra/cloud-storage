@@ -1,7 +1,7 @@
 const SUPABASE_URL = 'https://bgrxrvjyusiojhswyyti.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_z2IKqsAWbQ0E5Xj7haUxxQ_KvEosrkU';
 const STORAGE_BUCKET = 'rexter-vault';
-const MAX_STORAGE_BYTES = 1024 * 1024 * 1024; // 1 GB (1024 MB) Supabase Free Storage
+const MAX_STORAGE_BYTES = 1024 * 1024 * 1024;
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -85,6 +85,13 @@ function makeId(prefix) {
 function getUserDisplayLabel(user) {
   if (!user) return 'Belum Masuk';
   return user.user_metadata?.full_name || user.email || 'Pengguna Aktif';
+}
+
+async function getSignedFileUrl(storagePath) {
+  if (!storagePath) return '';
+  const { data, error } = await sb.storage.from(STORAGE_BUCKET).createSignedUrl(storagePath, 300);
+  if (error || !data?.signedUrl) return '';
+  return data.signedUrl;
 }
 
 async function seedDefaultForUser(forceReset = false) {
@@ -293,6 +300,7 @@ function renderBreadcrumbAndFolders() {
   const foldersGrid = document.getElementById('foldersGrid');
   const folderCountLabel = document.getElementById('folderCountLabel');
   const targetPathText = document.getElementById('targetPathText');
+  const backBtn = document.getElementById('btnBackFolder');
 
   const activeBucket = state.buckets.find((b) => b.id === state.activeBucketId);
   foldersGrid.innerHTML = '';
@@ -300,6 +308,7 @@ function renderBreadcrumbAndFolders() {
   if (!activeBucket) {
     crumbEl.innerHTML = '';
     targetPathText.textContent = '-';
+    backBtn.classList.add('hidden');
     return;
   }
 
@@ -308,6 +317,17 @@ function renderBreadcrumbAndFolders() {
   while (cur) {
     chain.unshift(cur);
     cur = state.items.find((i) => i.id === cur.parentId);
+  }
+
+  if (chain.length > 0) {
+    backBtn.classList.remove('hidden');
+    backBtn.onclick = () => {
+      const currentFolderObj = chain[chain.length - 1];
+      state.currentFolderId = currentFolderObj.parentId || '';
+      renderAll();
+    };
+  } else {
+    backBtn.classList.add('hidden');
   }
 
   let html = `<span class="${chain.length === 0 ? 'crumb-current' : 'crumb-btn'}" data-id="">${activeBucket.name}</span>`;
@@ -504,6 +524,8 @@ async function renderRightPanel() {
   const typeEl = document.getElementById('previewFileType');
   const sizeEl = document.getElementById('previewFileSize');
   const locEl = document.getElementById('previewFileLocation');
+  const actionRow = document.getElementById('fileActionButtons');
+  const openBtn = document.getElementById('btnOpenSelected');
   const dlBtn = document.getElementById('btnDownloadSelected');
 
   if (!selectedFile) {
@@ -511,8 +533,8 @@ async function renderRightPanel() {
     nameEl.textContent = 'Belum ada file dipilih';
     typeEl.textContent = '—';
     sizeEl.textContent = '0 B';
-    locEl.textContent = 'Klik salah satu file pada daftar untuk melihat detail & mengunduh.';
-    dlBtn.classList.add('hidden');
+    locEl.textContent = 'Klik salah satu file pada daftar untuk membuka atau mengunduh.';
+    actionRow.classList.add('hidden');
     return;
   }
 
@@ -526,21 +548,31 @@ async function renderRightPanel() {
   locEl.textContent = `${bucketObj ? bucketObj.name : ''}/${getFolderPath(selectedFile.parentId)}`;
   thumbBox.innerHTML = `<div class="preview-placeholder"><span>Memuat pratinjau...</span></div>`;
 
-  const { data: signed } = await sb.storage.from(STORAGE_BUCKET).createSignedUrl(selectedFile.storagePath, 120);
-  const fileUrl = signed ? signed.signedUrl : '';
+  const fileUrl = await getSignedFileUrl(selectedFile.storagePath);
 
   if (fileUrl && ['jpg', 'jpeg', 'png'].includes(ext)) {
     thumbBox.innerHTML = `<img src="${fileUrl}" alt="${selectedFile.name}" />`;
   } else if (fileUrl && ext === 'pdf') {
     thumbBox.innerHTML = `<iframe src="${fileUrl}"></iframe>`;
   } else {
-    thumbBox.innerHTML = `<div class="preview-placeholder"><span>${st.type}<br/>Tersimpan di Supabase</span></div>`;
+    thumbBox.innerHTML = `<div class="preview-placeholder"><span>${st.type}<br/>Klik Buka File untuk melihat</span></div>`;
   }
 
-  dlBtn.classList.remove('hidden');
+  actionRow.classList.remove('hidden');
+
+  openBtn.onclick = async () => {
+    const freshUrl = fileUrl || (await getSignedFileUrl(selectedFile.storagePath));
+    if (!freshUrl) {
+      showToast('Gagal membuka tautan file');
+      return;
+    }
+    window.open(freshUrl, '_blank', 'noopener,noreferrer');
+  };
+
   dlBtn.onclick = async () => {
-    if (!fileUrl) return;
-    const res = await fetch(fileUrl);
+    const freshUrl = fileUrl || (await getSignedFileUrl(selectedFile.storagePath));
+    if (!freshUrl) return;
+    const res = await fetch(freshUrl);
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

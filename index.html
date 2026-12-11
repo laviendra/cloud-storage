@@ -100,7 +100,10 @@
 
       <section class="content-block">
         <div class="block-header">
-          <h3>Folders</h3>
+          <div class="folder-header-left">
+            <button id="btnBackFolder" class="btn-back-pill hidden" type="button">&larr; Back</button>
+            <h3>Folders</h3>
+          </div>
           <span id="folderCountLabel" class="muted-count">0 Folders</span>
         </div>
         <div id="foldersGrid" class="folders-row-grid"></div>
@@ -194,8 +197,11 @@
             <span class="meta-chip" id="previewFileSize">0 B</span>
           </div>
           <div class="preview-desc-label">Lokasi Penyimpanan</div>
-          <p class="preview-desc-text" id="previewFileLocation">Klik salah satu file pada daftar untuk melihat detail &amp; mengunduh.</p>
-          <button id="btnDownloadSelected" class="btn-outline-full hidden">Unduh File</button>
+          <p class="preview-desc-text" id="previewFileLocation">Klik salah satu file pada daftar untuk membuka atau mengunduh.</p>
+          <div id="fileActionButtons" class="file-action-row hidden">
+            <button id="btnOpenSelected" class="btn-black-full" type="button">Buka File</button>
+            <button id="btnDownloadSelected" class="btn-outline-full" type="button">Unduh File</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -226,7 +232,7 @@
     </div>
   </div>
 
-  <!-- Modal Profil Pengguna (Tanpa User ID) -->
+  <!-- Modal Profil Pengguna -->
   <div id="profileOverlay" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-head">
