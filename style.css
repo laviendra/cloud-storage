@@ -86,9 +86,9 @@ async function seedDefaultForUser(forceReset = false) {
   const uid = state.user.id;
 
   if (forceReset) {
-    const existingFiles = state.items.filter((i) => i.type === 'file' && i.storage_path);
+    const existingFiles = state.items.filter((i) => i.type === 'file' && i.storagePath);
     if (existingFiles.length > 0) {
-      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storagePath));
+      await sb.storage.from(STORAGE_BUCKET).remove(existingFiles.map((f) => f.storagePath));
     }
     await sb.from('storage_items').delete().eq('user_id', uid);
     await sb.from('buckets').delete().eq('user_id', uid);
@@ -696,7 +696,7 @@ async function deleteItem(item) {
     const folderIds = collectDescendantFolders(item.id);
     const filesInside = state.items.filter((i) => i.type === 'file' && folderIds.includes(i.parentId) && i.storagePath);
     if (filesInside.length > 0) {
-      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storage_path));
+      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storagePath));
     }
     await sb.from('storage_items').delete().in('parent_id', folderIds);
     await sb.from('storage_items').delete().in('id', folderIds);
@@ -718,7 +718,7 @@ async function deleteActiveBucket() {
 
   const bucketFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file' && i.storagePath);
   if (bucketFiles.length > 0) {
-    await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storage_path));
+    await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storagePath));
   }
 
   await sb.from('buckets').delete().eq('id', b.id);
