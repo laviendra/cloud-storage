@@ -81,14 +81,19 @@ function makeId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 }
 
+function getUserDisplayLabel(user) {
+  if (!user) return 'Belum Masuk';
+  return user.user_metadata?.full_name || user.email || 'Pengguna Aktif';
+}
+
 async function seedDefaultForUser(forceReset = false) {
   if (!state.user) return;
   const uid = state.user.id;
 
   if (forceReset) {
-    const existingFiles = state.items.filter((i) => i.type === 'file' && i.storage_path);
+    const existingFiles = state.items.filter((i) => i.type === 'file' && i.storagePath);
     if (existingFiles.length > 0) {
-      await sb.storage.from(STORAGE_BUCKET).remove(existingFiles.map((f) => f.storage_path));
+      await sb.storage.from(STORAGE_BUCKET).remove(existingFiles.map((f) => f.storagePath));
     }
     await sb.from('storage_items').delete().eq('user_id', uid);
     await sb.from('buckets').delete().eq('user_id', uid);
@@ -575,6 +580,23 @@ function openModal(mode) {
   setTimeout(() => input.focus(), 50);
 }
 
+function openProfileModal() {
+  if (!state.user) return;
+  const totalBuckets = state.buckets.length;
+  const totalFiles = state.items.filter((i) => i.type === 'file').length;
+  const totalBytes = state.items
+    .filter((i) => i.type === 'file')
+    .reduce((sum, f) => sum + (f.size || 0), 0);
+
+  document.getElementById('profileNameInput').value = state.user.user_metadata?.full_name || '';
+  document.getElementById('profileEmailText').textContent = state.user.email || '—';
+  document.getElementById('profileUidText').textContent = state.user.id || '—';
+  document.getElementById('profileStatsText').textContent =
+    `${totalBuckets} Bucket • ${totalFiles} File (${formatBytes(totalBytes)})`;
+
+  document.getElementById('profileOverlay').classList.remove('hidden');
+}
+
 async function handleModalSubmit(e) {
   e.preventDefault();
   if (!state.user) return;
@@ -696,7 +718,7 @@ async function deleteItem(item) {
     const folderIds = collectDescendantFolders(item.id);
     const filesInside = state.items.filter((i) => i.type === 'file' && folderIds.includes(i.parentId) && i.storagePath);
     if (filesInside.length > 0) {
-      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storage_path));
+      await sb.storage.from(STORAGE_BUCKET).remove(filesInside.map((f) => f.storagePath));
     }
     await sb.from('storage_items').delete().in('parent_id', folderIds);
     await sb.from('storage_items').delete().in('id', folderIds);
@@ -718,7 +740,7 @@ async function deleteActiveBucket() {
 
   const bucketFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file' && i.storagePath);
   if (bucketFiles.length > 0) {
-    await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storage_path));
+    await sb.storage.from(STORAGE_BUCKET).remove(bucketFiles.map((f) => f.storagePath));
   }
 
   await sb.from('buckets').delete().eq('id', b.id);
@@ -734,7 +756,7 @@ function syncAuthUI(user) {
     document.getElementById('userEmailLabel').textContent = 'Belum Masuk';
   } else {
     authOverlay.classList.add('hidden');
-    document.getElementById('userEmailLabel').textContent = user.email || 'Pengguna Aktif';
+    document.getElementById('userEmailLabel').textContent = getUserDisplayLabel(user);
     refreshData();
   }
 }
@@ -786,6 +808,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         showToast('Berhasil masuk');
       }
     }
+  };
+
+  document.getElementById('btnOpenProfile').onclick = openProfileModal;
+  document.getElementById('btnCloseProfile').onclick = () =>
+    document.getElementById('profileOverlay').classList.add('hidden');
+  document.getElementById('btnCancelProfile').onclick = () =>
+    document.getElementById('profileOverlay').classList.add('hidden');
+
+  document.getElementById('profileForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!state.user) return;
+
+    const fullName = document.getElementById('profileNameInput').value.trim();
+    const { data, error } = await sb.auth.updateUser({
+      data: { full_name: fullName }
+    });
+
+    if (error) {
+      showToast(error.message || 'Gagal memperbarui profil');
+      return;
+    }
+
+    if (data?.user) {
+      state.user = data.user;
+      document.getElementById('userEmailLabel').textContent = getUserDisplayLabel(data.user);
+    }
+
+    document.getElementById('profileOverlay').classList.add('hidden');
+    showToast('Profil berhasil disimpan');
   };
 
   document.getElementById('btnLogout').onclick = async () => {

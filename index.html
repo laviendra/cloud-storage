@@ -90,8 +90,8 @@
       <div id="dropZone" class="upload-drop-bar">
         <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" hidden />
         <div class="drop-bar-left">
-          <span class="drop-tag">DRAG &amp; DROP</span>
-          <span>Seret file ke sini untuk mengunggah ke <strong id="targetPathText">bucket-akademik/</strong></span>
+          <span class="drop-tag">UPLOAD</span>
+          <span>Unggah ke <strong id="targetPathText">bucket-akademik/</strong></span>
         </div>
         <span class="drop-browse-link">Pilih File (PDF, DOCX, XLSX, JPG)</span>
       </div>
@@ -133,11 +133,14 @@
 
     <aside class="right-panel">
       <div class="right-top-meta">
-        <div>
+        <div class="user-meta-info">
           <div id="userEmailLabel" class="day-title">Akun Aktif</div>
           <div id="currentDateText" class="date-sub">11 Desember 2026</div>
         </div>
-        <button id="btnLogout" class="btn-outline-pill" style="padding:6px 12px; font-size:12px;">Keluar</button>
+        <div class="right-top-actions">
+          <button id="btnOpenProfile" class="btn-outline-pill btn-compact">Profil</button>
+          <button id="btnLogout" class="btn-outline-pill btn-compact">Keluar</button>
+        </div>
       </div>
 
       <div class="donut-widget">
@@ -204,6 +207,41 @@
     </div>
   </div>
 
+  <!-- Modal Profil Pengguna -->
+  <div id="profileOverlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Profil Pengguna</h3>
+        <button id="btnCloseProfile" class="close-modal">&times;</button>
+      </div>
+      <form id="profileForm">
+        <div class="modal-body">
+          <label for="profileNameInput">Nama Tampilan (Display Name)</label>
+          <input type="text" id="profileNameInput" placeholder="Masukkan nama lengkap kamu" autocomplete="name" />
+
+          <div class="mt-12">
+            <label>Email Akun</label>
+            <p id="profileEmailText" class="preview-desc-text">—</p>
+          </div>
+
+          <div class="mt-12">
+            <label>User ID (Supabase Auth)</label>
+            <p id="profileUidText" class="uid-mono">—</p>
+          </div>
+
+          <div class="mt-12">
+            <label>Ringkasan Workspace</label>
+            <p id="profileStatsText" class="preview-desc-text">0 Bucket • 0 File</p>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btnCancelProfile" class="btn-outline-pill">Tutup</button>
+          <button type="submit" class="btn-black-pill">Simpan Profil</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Login / Register -->
   <div id="authOverlay" class="modal-backdrop">
     <div class="modal-card">
@@ -220,7 +258,7 @@
           </div>
           <p id="authHint" class="modal-hint">Setiap akun memiliki bucket, folder, dan file terpisah.</p>
         </div>
-        <div class="modal-foot" style="justify-content:space-between;">
+        <div class="modal-foot auth-foot">
           <button type="button" id="btnToggleAuthMode" class="btn-outline-pill">Belum punya akun? Daftar</button>
           <button type="submit" id="btnSubmitAuth" class="btn-black-pill">Masuk</button>
         </div>
