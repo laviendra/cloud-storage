@@ -12,6 +12,7 @@
 </head>
 <body>
   <div class="cloudz-app">
+    <!-- Sidebar Kiri (Desktop) -->
     <aside class="left-sidebar">
       <div class="brand-header">
         <div class="brand-logo-box">R</div>
@@ -42,7 +43,7 @@
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
         </svg>
-        <span>Hapus Bucket</span>
+        <span>Hapus Bucket Aktif</span>
       </button>
 
       <footer class="sidebar-copyright">
@@ -51,7 +52,21 @@
       </footer>
     </aside>
 
+    <!-- Workspace Tengah -->
     <main class="center-workspace">
+      <!-- Top Navbar Mobile (Muncul hanya di layar HP) -->
+      <div class="mobile-top-navbar">
+        <div class="mobile-brand">
+          <span class="mobile-brand-dot">R</span>
+          <strong>REXTER</strong>
+        </div>
+        <div class="mobile-top-actions">
+          <button id="btnMobileNewBucket" class="btn-mini-add" type="button">+ Bucket</button>
+          <button id="btnMobileProfile" class="btn-mini-add" type="button">Profil</button>
+          <button id="btnMobileLogout" class="btn-mini-add" type="button">Keluar</button>
+        </div>
+      </div>
+
       <header class="center-topbar">
         <div class="search-pill">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -79,9 +94,14 @@
         </div>
       </header>
 
+      <!-- Bar Chip Bucket Cepat di HP -->
+      <div id="mobileBucketChips" class="mobile-bucket-strip"></div>
+
+      <!-- Featured Cards Dinamis -->
       <div id="featuredCardsRow" class="featured-grid"></div>
 
-      <section class="content-block">
+      <!-- My Cloud Buckets Grid (Desktop / Tab Buckets di HP) -->
+      <section id="sectionBucketsGrid" class="content-block">
         <div class="block-header">
           <h3>My Cloud Buckets</h3>
           <span id="activePathBreadcrumb" class="breadcrumb-inline"></span>
@@ -89,6 +109,7 @@
         <div id="myCloudCards" class="cloud-cards-grid"></div>
       </section>
 
+      <!-- Dropzone Upload -->
       <div id="dropZone" class="upload-drop-bar">
         <input type="file" id="fileInput" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" hidden />
         <div class="drop-bar-left">
@@ -98,7 +119,8 @@
         <span class="drop-browse-link">Pilih File</span>
       </div>
 
-      <section class="content-block">
+      <!-- Folders -->
+      <section id="sectionFolders" class="content-block">
         <div class="block-header">
           <div class="folder-header-left">
             <button id="btnBackFolder" class="btn-back-pill hidden" type="button">&larr; Back</button>
@@ -109,7 +131,8 @@
         <div id="foldersGrid" class="folders-row-grid"></div>
       </section>
 
-      <section class="content-block">
+      <!-- Files -->
+      <section id="sectionFiles" class="content-block">
         <div class="block-header">
           <h3>Files</h3>
           <span id="searchStatusLabel" class="search-tag hidden"></span>
@@ -136,7 +159,8 @@
       </footer>
     </main>
 
-    <aside class="right-panel">
+    <!-- Panel Kanan: Storage & Preview -->
+    <aside id="rightStoragePanel" class="right-panel">
       <div class="right-top-meta">
         <div class="user-meta-info">
           <div id="userEmailLabel" class="day-title">Akun Aktif</div>
@@ -177,12 +201,12 @@
       <div id="bucketBreakdownList" class="breakdown-list"></div>
 
       <p class="storage-caption">
-        Kapasitas mengacu pada kuota Storage Supabase Free (1 GB). Data tiap akun terpisah.
+        Kapasitas mengacu pada kuota Storage Supabase Free (1 GB) secara keseluruhan. Data tiap akun terpisah.
       </p>
 
       <button id="btnQuickUploadRight" class="btn-black-full" type="button">Upload Dokumen Baru</button>
 
-      <div class="file-preview-section">
+      <div id="sectionFilePreview" class="file-preview-section">
         <h4>File Preview</h4>
         <div id="previewThumbnailBox" class="preview-banner-card">
           <div class="preview-placeholder">
@@ -207,6 +231,13 @@
     </aside>
   </div>
 
+  <!-- Bottom Navbar Khusus HP -->
+  <nav class="mobile-bottom-nav" aria-label="Navigasi Mobile">
+    <button type="button" class="mobile-nav-btn active" data-mobtab="files">Files</button>
+    <button type="button" class="mobile-nav-btn" data-mobtab="buckets">Buckets</button>
+    <button type="button" class="mobile-nav-btn" data-mobtab="storage">Storage</button>
+  </nav>
+
   <!-- Modal Bucket / Folder -->
   <div id="modalOverlay" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -229,6 +260,22 @@
           <button type="submit" class="btn-black-pill">Simpan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Aksi Cepat Bucket (Titik Tiga •••) -->
+  <div id="bucketMenuOverlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="bucketMenuTitle">Aksi Bucket</h3>
+        <button id="btnCloseBucketMenu" class="close-modal" type="button">&times;</button>
+      </div>
+      <div class="modal-body menu-action-stack">
+        <p id="bucketMenuDesc" class="preview-desc-text"></p>
+        <button type="button" id="btnMenuSelectBucket" class="btn-outline-full">Pilih &amp; Buka Bucket</button>
+        <button type="button" id="btnMenuUploadBucket" class="btn-black-full">Upload File ke Bucket Ini</button>
+        <button type="button" id="btnMenuDeleteBucket" class="btn-danger-pill">Hapus Bucket Ini</button>
+      </div>
     </div>
   </div>
 

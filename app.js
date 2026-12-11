@@ -15,7 +15,9 @@ let state = {
   selectedFileId: null,
   modalMode: null,
   isRegisterMode: false,
-  confirmAction: null
+  confirmAction: null,
+  menuBucketId: null,
+  mobileTab: 'files'
 };
 
 const PALETTE = [
@@ -23,7 +25,8 @@ const PALETTE = [
   { color: '#7b61ff', soft: '#f1eeff', code: 'DSN' },
   { color: '#ff6b6b', soft: '#ffefef', code: 'MTR' },
   { color: '#3b82f6', soft: '#eff6ff', code: 'ADM' },
-  { color: '#10b981', soft: '#ecfdf5', code: 'ARS' }
+  { color: '#10b981', soft: '#ecfdf5', code: 'ARS' },
+  { color: '#06b6d4', soft: '#ecfeff', code: 'BKT' }
 ];
 
 const DEFAULT_TEMPLATE = [
@@ -79,6 +82,14 @@ function showToast(msg, type = 'info') {
   setTimeout(() => el.remove(), 3400);
 }
 
+function setMobileTab(tabName) {
+  state.mobileTab = tabName;
+  document.body.setAttribute('data-mobtab', tabName);
+  document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mobtab === tabName);
+  });
+}
+
 function openConfirmModal({ title, message, confirmText = 'Hapus', onConfirm }) {
   state.confirmAction = onConfirm;
   document.getElementById('confirmTitle').textContent = title;
@@ -90,6 +101,23 @@ function openConfirmModal({ title, message, confirmText = 'Hapus', onConfirm }) 
 function closeConfirmModal() {
   state.confirmAction = null;
   document.getElementById('confirmOverlay').classList.add('hidden');
+}
+
+function openBucketActionMenu(bucket) {
+  if (!bucket) return;
+  state.menuBucketId = bucket.id;
+  const bFiles = state.items.filter((i) => i.bucketId === bucket.id && i.type === 'file');
+  const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
+
+  document.getElementById('bucketMenuTitle').textContent = bucket.name;
+  document.getElementById('bucketMenuDesc').textContent =
+    `${bucket.description || 'Bucket penyimpanan'} • ${bFiles.length} file (${formatBytes(bSize)})`;
+  document.getElementById('bucketMenuOverlay').classList.remove('hidden');
+}
+
+function closeBucketActionMenu() {
+  state.menuBucketId = null;
+  document.getElementById('bucketMenuOverlay').classList.add('hidden');
 }
 
 function makeId(prefix) {
@@ -186,6 +214,15 @@ async function refreshData() {
   renderAll();
 }
 
+function selectBucket(bucketId) {
+  state.activeBucketId = bucketId;
+  state.currentFolderId = '';
+  state.searchQuery = '';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('btnClearSearch').classList.add('hidden');
+  renderAll();
+}
+
 function getFolderPath(folderId) {
   if (!folderId) return '';
   const chain = [];
@@ -207,7 +244,9 @@ function getFileStyle(filename) {
 
 function renderSidebar() {
   const nav = document.getElementById('bucketNavList');
+  const mobStrip = document.getElementById('mobileBucketChips');
   nav.innerHTML = '';
+  mobStrip.innerHTML = '';
 
   state.buckets.forEach((b) => {
     const count = state.items.filter((i) => i.bucketId === b.id && i.type === 'file').length;
@@ -227,25 +266,23 @@ function renderSidebar() {
       </div>
       <div class="nav-item-right">
         <span class="nav-count-pill">${count}</span>
-        <button type="button" class="btn-bucket-x" title="Hapus bucket ${b.name}">&times;</button>
+        <button type="button" class="btn-x-plain" title="Hapus bucket ${b.name}">&times;</button>
       </div>
     `;
 
-    div.onclick = () => {
-      state.activeBucketId = b.id;
-      state.currentFolderId = '';
-      state.searchQuery = '';
-      document.getElementById('searchInput').value = '';
-      document.getElementById('btnClearSearch').classList.add('hidden');
-      renderAll();
-    };
-
-    div.querySelector('.btn-bucket-x').onclick = (e) => {
+    div.onclick = () => selectBucket(b.id);
+    div.querySelector('.btn-x-plain').onclick = (e) => {
       e.stopPropagation();
       requestDeleteBucket(b);
     };
-
     nav.appendChild(div);
+
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `mob-chip ${isActive ? 'active' : ''}`;
+    chip.textContent = `${b.name} (${count})`;
+    chip.onclick = () => selectBucket(b.id);
+    mobStrip.appendChild(chip);
   });
 }
 
@@ -258,20 +295,29 @@ function renderFeaturedAndCloudCards() {
   const allFiles = state.items.filter((i) => i.type === 'file');
   const totalUsedBytes = allFiles.reduce((s, f) => s + (f.size || 0), 0);
 
-  state.buckets.slice(0, 2).forEach((b, idx) => {
+  // Tampilkan bucket aktif di kartu pertama, dan bucket berikutnya di kartu kedua
+  const activeIdx = Math.max(0, state.buckets.findIndex((b) => b.id === state.activeBucketId));
+  const orderedForFeatured = [];
+  if (state.buckets[activeIdx]) orderedForFeatured.push(state.buckets[activeIdx]);
+  const nextBucket = state.buckets.find((_, i) => i !== activeIdx);
+  if (nextBucket) orderedForFeatured.push(nextBucket);
+
+  orderedForFeatured.forEach((b, pos) => {
     const bFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file');
     const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
+    const isActive = b.id === state.activeBucketId;
+
     const card = document.createElement('div');
-    card.className = `featured-card ${idx === 0 ? 'orange' : 'purple'}`;
+    card.className = `featured-card ${pos === 0 ? 'orange' : 'purple'} ${isActive ? 'active-card' : ''}`;
     card.innerHTML = `
       <div class="featured-top">
         <div class="avatar-cluster">
           <div class="mini-badge-circle">RX</div>
-          <div class="mini-badge-circle">CL</div>
-          <div class="mini-badge-circle">${bFiles.length}+</div>
+          <div class="mini-badge-circle">${isActive ? 'AKT' : 'BKT'}</div>
+          <div class="mini-badge-circle">${bFiles.length}F</div>
           <div class="dashed-add-circle">+</div>
         </div>
-        <span>•••</span>
+        <button type="button" class="btn-card-dots" title="Menu bucket ${b.name}">•••</button>
       </div>
       <div class="featured-bottom">
         <div class="featured-title">
@@ -283,10 +329,10 @@ function renderFeaturedAndCloudCards() {
         <span class="size-pill-white">${formatBytes(bSize)}</span>
       </div>
     `;
-    card.onclick = () => {
-      state.activeBucketId = b.id;
-      state.currentFolderId = '';
-      renderAll();
+    card.onclick = () => selectBucket(b.id);
+    card.querySelector('.btn-card-dots').onclick = (e) => {
+      e.stopPropagation();
+      openBucketActionMenu(b);
     };
     featuredRow.appendChild(card);
   });
@@ -305,7 +351,7 @@ function renderFeaturedAndCloudCards() {
         <div class="cloud-card-icon" style="background:${theme.soft}; color:${theme.color}">
           ${theme.code}
         </div>
-        <button type="button" class="btn-bucket-x" title="Hapus bucket ${b.name}">&times;</button>
+        <button type="button" class="btn-x-plain" title="Hapus bucket ${b.name}">&times;</button>
       </div>
       <div class="cloud-card-name-row">
         <span class="cloud-card-name">${b.name}</span>
@@ -317,11 +363,10 @@ function renderFeaturedAndCloudCards() {
       </div>
     `;
     card.onclick = () => {
-      state.activeBucketId = b.id;
-      state.currentFolderId = '';
-      renderAll();
+      selectBucket(b.id);
+      if (window.innerWidth <= 820) setMobileTab('files');
     };
-    card.querySelector('.btn-bucket-x').onclick = (e) => {
+    card.querySelector('.btn-x-plain').onclick = (e) => {
       e.stopPropagation();
       requestDeleteBucket(b);
     };
@@ -408,11 +453,11 @@ function renderBreadcrumbAndFolders() {
           <div class="folder-tile-count">${childCount} Items</div>
         </div>
       </div>
-      <button type="button" class="btn-del-tiny" title="Hapus folder">&times;</button>
+      <button type="button" class="btn-x-plain" title="Hapus folder">&times;</button>
     `;
 
     tile.onclick = (e) => {
-      if (e.target.closest('.btn-del-tiny')) return;
+      if (e.target.closest('.btn-x-plain')) return;
       state.currentFolderId = folder.id;
       state.searchQuery = '';
       document.getElementById('searchInput').value = '';
@@ -420,7 +465,7 @@ function renderBreadcrumbAndFolders() {
       renderAll();
     };
 
-    tile.querySelector('.btn-del-tiny').onclick = (e) => {
+    tile.querySelector('.btn-x-plain').onclick = (e) => {
       e.stopPropagation();
       requestDeleteItem(folder);
     };
@@ -495,6 +540,7 @@ function renderFilesList() {
       state.selectedFileId = file.id;
       renderFilesList();
       renderRightPanel();
+      if (window.innerWidth <= 820) setMobileTab('storage');
     };
 
     row.querySelector('.btn-del-tiny').onclick = (e) => {
@@ -521,38 +567,46 @@ async function renderRightPanel() {
   const breakdownEl = document.getElementById('bucketBreakdownList');
   breakdownEl.innerHTML = '';
 
+  // Bangun segmen donut untuk semua bucket berdasarkan porsi dari total 1 GB + sisa kuota
   const segments = [];
-  let cursorPct = 0;
+  let cursorDeg = 0;
 
   state.buckets.forEach((b, idx) => {
     const theme = PALETTE[idx % PALETTE.length];
     const bBytes = state.items
       .filter((i) => i.bucketId === b.id && i.type === 'file')
       .reduce((s, f) => s + (f.size || 0), 0);
-    const shareUsed = totalBytes > 0 ? Math.round((bBytes / totalBytes) * 100) : 0;
 
-    if (idx < 3) {
-      const segShare = totalBytes > 0 ? shareUsed : Math.round(100 / Math.max(1, Math.min(3, state.buckets.length)));
-      segments.push(`${theme.color} ${cursorPct}% ${cursorPct + segShare}%`);
-      cursorPct += segShare;
+    const isSelectedBucket = b.id === state.activeBucketId;
+    const shareUsedPct = totalBytes > 0 ? Math.round((bBytes / totalBytes) * 100) : 0;
+
+    if (bBytes > 0) {
+      const deg = (bBytes / MAX_STORAGE_BYTES) * 360;
+      const nextDeg = cursorDeg + deg;
+      segments.push(`${theme.color} ${cursorDeg.toFixed(1)}deg ${nextDeg.toFixed(1)}deg`);
+      cursorDeg = nextDeg;
     }
 
     const item = document.createElement('div');
     item.innerHTML = `
       <div class="breakdown-item-head">
-        <span>${b.name}</span>
+        <div class="breakdown-label-wrap">
+          <span class="breakdown-dot" style="background:${theme.color}"></span>
+          <span>${b.name}${isSelectedBucket ? ' (Aktif)' : ''}</span>
+        </div>
         <span>${formatBytes(bBytes)}</span>
       </div>
       <div class="mini-progress-bg">
-        <div class="mini-progress-fill" style="width:${shareUsed}%; background:${theme.color}"></div>
+        <div class="mini-progress-fill" style="width:${shareUsedPct}%; background:${theme.color}"></div>
       </div>
     `;
     breakdownEl.appendChild(item);
   });
 
-  if (segments.length > 0) {
-    document.getElementById('storageDonutChart').style.background = `conic-gradient(${segments.join(', ')})`;
+  if (cursorDeg < 360) {
+    segments.push(`#e6ebf3 ${cursorDeg.toFixed(1)}deg 360deg`);
   }
+  document.getElementById('storageDonutChart').style.background = `conic-gradient(${segments.join(', ')})`;
 
   const selectedFile = state.items.find((i) => i.id === state.selectedFileId && i.type === 'file');
   const thumbBox = document.getElementById('previewThumbnailBox');
@@ -861,6 +915,8 @@ function syncAuthUI(user) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  setMobileTab('files');
+
   const now = new Date();
   const year = now.getFullYear();
   document.getElementById('copyrightYear').textContent = year;
@@ -869,6 +925,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('currentDateText').textContent = formatDate(now);
 
+  // Navigasi tab mobile
+  document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+    btn.onclick = () => setMobileTab(btn.dataset.mobtab);
+  });
+
+  document.getElementById('btnMobileNewBucket').onclick = () => openModal('bucket');
+  document.getElementById('btnMobileProfile').onclick = openProfileModal;
+  document.getElementById('btnMobileLogout').onclick = async () => {
+    await sb.auth.signOut();
+    showToast('Anda telah keluar dari akun', 'info');
+  };
+
+  // Menu aksi bucket (titik tiga)
+  document.getElementById('btnCloseBucketMenu').onclick = closeBucketActionMenu;
+  document.getElementById('btnMenuSelectBucket').onclick = () => {
+    const id = state.menuBucketId;
+    closeBucketActionMenu();
+    if (id) {
+      selectBucket(id);
+      if (window.innerWidth <= 820) setMobileTab('files');
+    }
+  };
+  document.getElementById('btnMenuUploadBucket').onclick = () => {
+    const id = state.menuBucketId;
+    closeBucketActionMenu();
+    if (id) {
+      selectBucket(id);
+      document.getElementById('fileInput').click();
+    }
+  };
+  document.getElementById('btnMenuDeleteBucket').onclick = () => {
+    const bucket = state.buckets.find((b) => b.id === state.menuBucketId);
+    closeBucketActionMenu();
+    requestDeleteBucket(bucket);
+  };
+
+  // Konfirmasi custom
   document.getElementById('btnCloseConfirm').onclick = closeConfirmModal;
   document.getElementById('btnCancelConfirm').onclick = closeConfirmModal;
   document.getElementById('btnAcceptConfirm').onclick = async () => {
