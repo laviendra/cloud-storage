@@ -17,7 +17,9 @@ let state = {
   isRegisterMode: false,
   confirmAction: null,
   menuBucketId: null,
-  mobileTab: 'files'
+  mobileTab: 'home',
+  // Level alur di tab Files mobile: 'buckets' | 'folders' | 'files'
+  mobileExplorerLevel: 'buckets'
 };
 
 const PALETTE = [
@@ -82,12 +84,59 @@ function showToast(msg, type = 'info') {
   setTimeout(() => el.remove(), 3400);
 }
 
+function openMobileDrawer() {
+  document.getElementById('mobileSlideSidebar').classList.add('open');
+  document.getElementById('mobileDrawerBackdrop').classList.remove('hidden');
+}
+
+function closeMobileDrawer() {
+  document.getElementById('mobileSlideSidebar').classList.remove('open');
+  document.getElementById('mobileDrawerBackdrop').classList.add('hidden');
+}
+
+function syncMobileMounts() {
+  const isMobile = window.innerWidth <= 820;
+  const storageBlock = document.getElementById('storageCoreBlock');
+  const previewBlock = document.getElementById('filePreviewBlock');
+  const rightPanel = document.getElementById('rightStoragePanel');
+  const drawerStorageMount = document.getElementById('mobileDrawerStorageMount');
+  const mobStorageMount = document.getElementById('mobStorageMount');
+  const mobilePreviewMount = document.getElementById('mobileFilePreviewMount');
+
+  if (!isMobile) {
+    if (storageBlock && storageBlock.parentElement !== rightPanel) {
+      rightPanel.insertBefore(storageBlock, previewBlock);
+    }
+    if (previewBlock && previewBlock.parentElement !== rightPanel) {
+      rightPanel.appendChild(previewBlock);
+    }
+    return;
+  }
+
+  // Di mobile: preview selalu berada di dalam tab Files, bukan di Storage
+  if (previewBlock && previewBlock.parentElement !== mobilePreviewMount) {
+    mobilePreviewMount.appendChild(previewBlock);
+  }
+
+  // Storage ditempatkan di drawer sidebar (atau di Home jika drawer tertutup)
+  const drawerOpen = document.getElementById('mobileSlideSidebar').classList.contains('open');
+  const targetStorage = drawerOpen ? drawerStorageMount : mobStorageMount;
+  if (storageBlock && storageBlock.parentElement !== targetStorage) {
+    targetStorage.appendChild(storageBlock);
+  }
+}
+
 function setMobileTab(tabName) {
   state.mobileTab = tabName;
   document.body.setAttribute('data-mobtab', tabName);
   document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mobtab === tabName);
   });
+  if (tabName === 'files' && !state.mobileExplorerLevel) {
+    state.mobileExplorerLevel = 'buckets';
+  }
+  syncMobileMounts();
+  renderMobileViews();
 }
 
 function openConfirmModal({ title, message, confirmText = 'Hapus', onConfirm }) {
@@ -244,9 +293,9 @@ function getFileStyle(filename) {
 
 function renderSidebar() {
   const nav = document.getElementById('bucketNavList');
-  const mobStrip = document.getElementById('mobileBucketChips');
+  const drawerList = document.getElementById('mobileDrawerBucketList');
   nav.innerHTML = '';
-  mobStrip.innerHTML = '';
+  drawerList.innerHTML = '';
 
   state.buckets.forEach((b) => {
     const count = state.items.filter((i) => i.bucketId === b.id && i.type === 'file').length;
@@ -277,12 +326,18 @@ function renderSidebar() {
     };
     nav.appendChild(div);
 
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = `mob-chip ${isActive ? 'active' : ''}`;
-    chip.textContent = `${b.name} (${count})`;
-    chip.onclick = () => selectBucket(b.id);
-    mobStrip.appendChild(chip);
+    // Item di drawer sidebar mobile
+    const dBtn = document.createElement('button');
+    dBtn.type = 'button';
+    dBtn.className = `mob-drawer-bucket-btn ${isActive ? 'active' : ''}`;
+    dBtn.innerHTML = `<span>${b.name}</span><span>${count} file</span>`;
+    dBtn.onclick = () => {
+      selectBucket(b.id);
+      state.mobileExplorerLevel = 'folders';
+      setMobileTab('files');
+      closeMobileDrawer();
+    };
+    drawerList.appendChild(dBtn);
   });
 }
 
@@ -295,7 +350,6 @@ function renderFeaturedAndCloudCards() {
   const allFiles = state.items.filter((i) => i.type === 'file');
   const totalUsedBytes = allFiles.reduce((s, f) => s + (f.size || 0), 0);
 
-  // Tampilkan bucket aktif di kartu pertama, dan bucket berikutnya di kartu kedua
   const activeIdx = Math.max(0, state.buckets.findIndex((b) => b.id === state.activeBucketId));
   const orderedForFeatured = [];
   if (state.buckets[activeIdx]) orderedForFeatured.push(state.buckets[activeIdx]);
@@ -362,10 +416,7 @@ function renderFeaturedAndCloudCards() {
         <div class="mini-progress-fill" style="width:${shareOfUsedPct}%; background:${theme.color}"></div>
       </div>
     `;
-    card.onclick = () => {
-      selectBucket(b.id);
-      if (window.innerWidth <= 820) setMobileTab('files');
-    };
+    card.onclick = () => selectBucket(b.id);
     card.querySelector('.btn-x-plain').onclick = (e) => {
       e.stopPropagation();
       requestDeleteBucket(b);
@@ -540,7 +591,6 @@ function renderFilesList() {
       state.selectedFileId = file.id;
       renderFilesList();
       renderRightPanel();
-      if (window.innerWidth <= 820) setMobileTab('storage');
     };
 
     row.querySelector('.btn-del-tiny').onclick = (e) => {
@@ -550,6 +600,216 @@ function renderFilesList() {
 
     listEl.appendChild(row);
   });
+}
+
+function renderMobileViews() {
+  if (window.innerWidth > 820) return;
+
+  const activeBucket = state.buckets.find((b) => b.id === state.activeBucketId) || state.buckets[0];
+  const bFiles = activeBucket
+    ? state.items.filter((i) => i.bucketId === activeBucket.id && i.type === 'file')
+    : [];
+  const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
+
+  document.getElementById('mobHomeBucketTitle').textContent = activeBucket ? activeBucket.name : 'Belum ada bucket';
+  document.getElementById('mobHomeBucketSub').textContent = `${bFiles.length} File • ${formatBytes(bSize)} terpakai`;
+
+  const homeBucketGrid = document.getElementById('mobHomeBucketCards');
+  homeBucketGrid.innerHTML = '';
+  state.buckets.forEach((b) => {
+    const cnt = state.items.filter((i) => i.bucketId === b.id && i.type === 'file').length;
+    const card = document.createElement('div');
+    card.className = 'mob-home-bkt-card';
+    card.innerHTML = `<strong>${b.name}</strong><span>${cnt} File</span>`;
+    card.onclick = () => {
+      selectBucket(b.id);
+      state.mobileExplorerLevel = 'folders';
+      setMobileTab('files');
+    };
+    homeBucketGrid.appendChild(card);
+  });
+
+  // Explorer bertingkat di tab Files: buckets -> folders -> files
+  const stageBuckets = document.getElementById('mobStageBuckets');
+  const stageFolders = document.getElementById('mobStageFolders');
+  const stageFiles = document.getElementById('mobStageFiles');
+  const backBtn = document.getElementById('btnMobExplorerBack');
+  const crumb = document.getElementById('mobExplorerBreadcrumb');
+
+  const level = state.mobileExplorerLevel || 'buckets';
+  stageBuckets.classList.toggle('hidden', level !== 'buckets');
+  stageFolders.classList.toggle('hidden', level !== 'folders');
+  stageFiles.classList.toggle('hidden', level !== 'files');
+
+  if (level === 'buckets') {
+    backBtn.classList.add('hidden');
+    crumb.innerHTML = `<span class="crumb-current">Buckets</span>`;
+
+    const bList = document.getElementById('mobBucketsList');
+    bList.innerHTML = '';
+    const q = state.searchQuery.trim().toLowerCase();
+    const filteredBuckets = state.buckets.filter((b) => !q || b.name.toLowerCase().includes(q));
+
+    filteredBuckets.forEach((b, idx) => {
+      const theme = PALETTE[idx % PALETTE.length];
+      const fCount = state.items.filter((i) => i.bucketId === b.id && i.type === 'folder').length;
+      const fileCount = state.items.filter((i) => i.bucketId === b.id && i.type === 'file').length;
+
+      const row = document.createElement('div');
+      row.className = 'mob-list-row';
+      row.innerHTML = `
+        <div class="mob-list-row-main">
+          <div class="cloud-card-icon" style="background:${theme.soft}; color:${theme.color}">${theme.code}</div>
+          <div>
+            <div class="mob-list-row-title">${b.name}</div>
+            <div class="mob-list-row-sub">${fCount} Folder • ${fileCount} File</div>
+          </div>
+        </div>
+        <button type="button" class="btn-x-plain" title="Hapus bucket">&times;</button>
+      `;
+      row.onclick = (e) => {
+        if (e.target.closest('.btn-x-plain')) return;
+        state.activeBucketId = b.id;
+        state.currentFolderId = '';
+        state.mobileExplorerLevel = 'folders';
+        renderAll();
+      };
+      row.querySelector('.btn-x-plain').onclick = (e) => {
+        e.stopPropagation();
+        requestDeleteBucket(b);
+      };
+      bList.appendChild(row);
+    });
+  } else if (level === 'folders') {
+    backBtn.classList.remove('hidden');
+    backBtn.onclick = () => {
+      if (state.currentFolderId) {
+        const curFld = state.items.find((i) => i.id === state.currentFolderId);
+        state.currentFolderId = curFld ? curFld.parentId || '' : '';
+        renderAll();
+      } else {
+        state.mobileExplorerLevel = 'buckets';
+        renderAll();
+      }
+    };
+
+    const folderPathStr = getFolderPath(state.currentFolderId);
+    crumb.innerHTML = `<span class="crumb-btn" id="mobCrumbBuckets">Buckets</span><span>/</span><span class="crumb-current">${activeBucket.name}/${folderPathStr}</span>`;
+    document.getElementById('mobCrumbBuckets').onclick = () => {
+      state.mobileExplorerLevel = 'buckets';
+      renderAll();
+    };
+
+    const q = state.searchQuery.trim().toLowerCase();
+    const folders = state.items
+      .filter((i) => {
+        if (i.bucketId !== activeBucket.id || i.type !== 'folder') return false;
+        if (q) return i.name.toLowerCase().includes(q);
+        return (i.parentId || '') === (state.currentFolderId || '');
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    document.getElementById('mobFolderCountLabel').textContent = `${folders.length} Folders`;
+    const fList = document.getElementById('mobFoldersList');
+    fList.innerHTML = '';
+
+    folders.forEach((folder, idx) => {
+      const theme = PALETTE[idx % PALETTE.length];
+      const filesInFolder = state.items.filter((i) => i.parentId === folder.id && i.type === 'file').length;
+      const subFolders = state.items.filter((i) => i.parentId === folder.id && i.type === 'folder').length;
+
+      const row = document.createElement('div');
+      row.className = 'mob-list-row';
+      row.innerHTML = `
+        <div class="mob-list-row-main">
+          <div class="folder-square-icon" style="background:${theme.color}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+            </svg>
+          </div>
+          <div>
+            <div class="mob-list-row-title">${folder.name}</div>
+            <div class="mob-list-row-sub">${subFolders} Subfolder • ${filesInFolder} File</div>
+          </div>
+        </div>
+        <button type="button" class="btn-x-plain" title="Hapus folder">&times;</button>
+      `;
+      row.onclick = (e) => {
+        if (e.target.closest('.btn-x-plain')) return;
+        state.currentFolderId = folder.id;
+        state.mobileExplorerLevel = 'files';
+        renderAll();
+      };
+      row.querySelector('.btn-x-plain').onclick = (e) => {
+        e.stopPropagation();
+        requestDeleteItem(folder);
+      };
+      fList.appendChild(row);
+    });
+  } else if (level === 'files') {
+    backBtn.classList.remove('hidden');
+    backBtn.onclick = () => {
+      state.mobileExplorerLevel = 'folders';
+      renderAll();
+    };
+
+    const folderObj = state.items.find((i) => i.id === state.currentFolderId);
+    crumb.innerHTML = `<span class="crumb-btn" id="mobCrumbBkt">${activeBucket.name}</span><span>/</span><span class="crumb-current">${folderObj ? folderObj.name : 'Root'}</span>`;
+    document.getElementById('mobCrumbBkt').onclick = () => {
+      state.currentFolderId = '';
+      state.mobileExplorerLevel = 'folders';
+      renderAll();
+    };
+
+    const q = state.searchQuery.trim().toLowerCase();
+    const files = state.items
+      .filter((i) => {
+        if (i.bucketId !== activeBucket.id || i.type !== 'file') return false;
+        if (q) return i.name.toLowerCase().includes(q);
+        return (i.parentId || '') === (state.currentFolderId || '');
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    document.getElementById('mobFileCountLabel').textContent = `${files.length} Files`;
+    const mFilesEl = document.getElementById('mobFilesList');
+    const mEmptyEl = document.getElementById('mobEmptyFilesState');
+    mFilesEl.innerHTML = '';
+
+    if (files.length === 0) {
+      mEmptyEl.classList.remove('hidden');
+    } else {
+      mEmptyEl.classList.add('hidden');
+      if (!state.selectedFileId || !files.some((f) => f.id === state.selectedFileId)) {
+        state.selectedFileId = files[0].id;
+      }
+      files.forEach((file) => {
+        const st = getFileStyle(file.name);
+        const row = document.createElement('div');
+        row.className = `file-row-card ${file.id === state.selectedFileId ? 'selected' : ''}`;
+        row.innerHTML = `
+          <div class="file-name-cell">
+            <div class="file-type-square ${st.cls}">${st.label}</div>
+            <div class="file-title-wrap">${file.name}</div>
+          </div>
+          <div class="file-col-muted">${formatBytes(file.size)}</div>
+          <div class="text-right">
+            <button type="button" class="btn-del-tiny">Hapus</button>
+          </div>
+        `;
+        row.onclick = (e) => {
+          if (e.target.closest('.btn-del-tiny')) return;
+          state.selectedFileId = file.id;
+          renderMobileViews();
+          renderRightPanel();
+        };
+        row.querySelector('.btn-del-tiny').onclick = (e) => {
+          e.stopPropagation();
+          requestDeleteItem(file);
+        };
+        mFilesEl.appendChild(row);
+      });
+    }
+  }
 }
 
 async function renderRightPanel() {
@@ -567,7 +827,6 @@ async function renderRightPanel() {
   const breakdownEl = document.getElementById('bucketBreakdownList');
   breakdownEl.innerHTML = '';
 
-  // Bangun segmen donut untuk semua bucket berdasarkan porsi dari total 1 GB + sisa kuota
   const segments = [];
   let cursorDeg = 0;
 
@@ -676,10 +935,12 @@ async function renderRightPanel() {
 }
 
 function renderAll() {
+  syncMobileMounts();
   renderSidebar();
   renderFeaturedAndCloudCards();
   renderBreadcrumbAndFolders();
   renderFilesList();
+  renderMobileViews();
   renderRightPanel();
 }
 
@@ -915,7 +1176,13 @@ function syncAuthUI(user) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  setMobileTab('files');
+  setMobileTab('home');
+  syncMobileMounts();
+
+  window.addEventListener('resize', () => {
+    syncMobileMounts();
+    renderMobileViews();
+  });
 
   const now = new Date();
   const year = now.getFullYear();
@@ -925,12 +1192,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('currentDateText').textContent = formatDate(now);
 
-  // Navigasi tab mobile
+  // Slide sidebar mobile
+  document.getElementById('btnOpenMobileDrawer').onclick = () => {
+    openMobileDrawer();
+    syncMobileMounts();
+  };
+  document.getElementById('btnCloseMobileDrawer').onclick = () => {
+    closeMobileDrawer();
+    syncMobileMounts();
+  };
+  document.getElementById('mobileDrawerBackdrop').onclick = () => {
+    closeMobileDrawer();
+    syncMobileMounts();
+  };
+  document.getElementById('btnDrawerNewBucket').onclick = () => {
+    closeMobileDrawer();
+    syncMobileMounts();
+    openModal('bucket');
+  };
+
+  // Navigasi 2 menu bawah mobile (Home & Files)
   document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
     btn.onclick = () => setMobileTab(btn.dataset.mobtab);
   });
 
-  document.getElementById('btnMobileNewBucket').onclick = () => openModal('bucket');
+  document.getElementById('btnMobGoFiles').onclick = () => {
+    state.mobileExplorerLevel = 'folders';
+    setMobileTab('files');
+  };
+  document.getElementById('btnMobAddBucketHome').onclick = () => openModal('bucket');
+  document.getElementById('btnMobCreateBucketExplorer').onclick = () => openModal('bucket');
+
   document.getElementById('btnMobileProfile').onclick = openProfileModal;
   document.getElementById('btnMobileLogout').onclick = async () => {
     await sb.auth.signOut();
@@ -944,7 +1236,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     closeBucketActionMenu();
     if (id) {
       selectBucket(id);
-      if (window.innerWidth <= 820) setMobileTab('files');
+      if (window.innerWidth <= 820) {
+        state.mobileExplorerLevel = 'folders';
+        setMobileTab('files');
+      }
     }
   };
   document.getElementById('btnMenuUploadBucket').onclick = () => {
@@ -1098,6 +1393,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnClear.classList.toggle('hidden', !state.searchQuery);
     renderBreadcrumbAndFolders();
     renderFilesList();
+    renderMobileViews();
   };
   btnClear.onclick = () => {
     state.searchQuery = '';
@@ -1105,5 +1401,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnClear.classList.add('hidden');
     renderBreadcrumbAndFolders();
     renderFilesList();
+    renderMobileViews();
   };
 });

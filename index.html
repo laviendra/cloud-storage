@@ -10,8 +10,38 @@
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
+<body data-mobtab="home">
   <div class="cloudz-app">
+    <!-- Backdrop & Sidebar Slide-out Mobile (List Bucket + Storage) -->
+    <div id="mobileDrawerBackdrop" class="mobile-drawer-backdrop hidden"></div>
+    <aside id="mobileSlideSidebar" class="mobile-slide-sidebar">
+      <div class="mob-drawer-head">
+        <div class="brand-header">
+          <div class="brand-logo-box">R</div>
+          <div class="brand-text">
+            <span>REXTER</span>
+            <strong>SIDEBAR</strong>
+          </div>
+        </div>
+        <button id="btnCloseMobileDrawer" class="close-modal" type="button">&times;</button>
+      </div>
+
+      <div class="mob-drawer-section">
+        <div class="nav-group-header">
+          <span>LIST BUCKET</span>
+          <button id="btnDrawerNewBucket" class="btn-mini-add" type="button">+ Baru</button>
+        </div>
+        <div id="mobileDrawerBucketList" class="mob-drawer-bucket-list"></div>
+      </div>
+
+      <div class="mob-drawer-section">
+        <div class="nav-group-header">
+          <span>STORAGE</span>
+        </div>
+        <div id="mobileDrawerStorageMount" class="mob-drawer-storage-box"></div>
+      </div>
+    </aside>
+
     <!-- Sidebar Kiri (Desktop) -->
     <aside class="left-sidebar">
       <div class="brand-header">
@@ -54,26 +84,55 @@
 
     <!-- Workspace Tengah -->
     <main class="center-workspace">
-      <!-- Top Navbar Mobile (Muncul hanya di layar HP) -->
+      <!-- Top Navbar Mobile -->
       <div class="mobile-top-navbar">
-        <div class="mobile-brand">
-          <span class="mobile-brand-dot">R</span>
-          <strong>REXTER</strong>
+        <div class="mobile-top-left">
+          <button id="btnOpenMobileDrawer" class="btn-mob-menu" type="button" title="Buka Sidebar">
+            <span></span><span></span><span></span>
+          </button>
+          <strong class="mobile-brand-title">REXTER</strong>
         </div>
         <div class="mobile-top-actions">
-          <button id="btnMobileNewBucket" class="btn-mini-add" type="button">+ Bucket</button>
           <button id="btnMobileProfile" class="btn-mini-add" type="button">Profil</button>
           <button id="btnMobileLogout" class="btn-mini-add" type="button">Keluar</button>
         </div>
       </div>
 
-      <header class="center-topbar">
+      <!-- Home View (Ringkasan & Akses Cepat) -->
+      <div id="mobileHomeView" class="mobile-home-view">
+        <div class="mob-welcome-card">
+          <div>
+            <span class="mob-kicker">WORKSPACE</span>
+            <h2 id="mobHomeBucketTitle">bucket-akademik</h2>
+            <p id="mobHomeBucketSub">0 File • 0 B terpakai</p>
+          </div>
+          <button id="btnMobGoFiles" class="btn-black-pill" type="button">Buka Files</button>
+        </div>
+
+        <div class="content-block">
+          <div class="block-header">
+            <h3>Bucket Cepat</h3>
+            <button id="btnMobAddBucketHome" class="btn-mini-add" type="button">+ Bucket</button>
+          </div>
+          <div id="mobHomeBucketCards" class="mob-home-bucket-grid"></div>
+        </div>
+
+        <div id="mobStorageSection" class="content-block">
+          <div class="block-header">
+            <h3>Storage Overview</h3>
+          </div>
+          <div id="mobStorageMount"></div>
+        </div>
+      </div>
+
+      <!-- Topbar Cari, Folder Baru, Upload -->
+      <header id="centerTopbar" class="center-topbar">
         <div class="search-pill">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="searchInput" placeholder="Cari file atau folder..." autocomplete="off" />
+          <input type="text" id="searchInput" placeholder="Cari bucket, folder, atau file..." autocomplete="off" />
           <button id="btnClearSearch" class="clear-search-btn hidden" type="button">&times;</button>
         </div>
 
@@ -94,14 +153,11 @@
         </div>
       </header>
 
-      <!-- Bar Chip Bucket Cepat di HP -->
-      <div id="mobileBucketChips" class="mobile-bucket-strip"></div>
-
       <!-- Featured Cards Dinamis -->
       <div id="featuredCardsRow" class="featured-grid"></div>
 
-      <!-- My Cloud Buckets Grid (Desktop / Tab Buckets di HP) -->
-      <section id="sectionBucketsGrid" class="content-block">
+      <!-- Desktop Buckets Grid -->
+      <section id="sectionBucketsGrid" class="content-block desktop-only-section">
         <div class="block-header">
           <h3>My Cloud Buckets</h3>
           <span id="activePathBreadcrumb" class="breadcrumb-inline"></span>
@@ -119,8 +175,49 @@
         <span class="drop-browse-link">Pilih File</span>
       </div>
 
-      <!-- Folders -->
-      <section id="sectionFolders" class="content-block">
+      <!-- Explorer Bertingkat di Mobile: Bucket -> Folder -> File -->
+      <div id="mobileExplorerBlock" class="mobile-explorer-block">
+        <div class="mob-explorer-nav">
+          <button id="btnMobExplorerBack" class="btn-back-pill hidden" type="button">&larr; Kembali</button>
+          <div id="mobExplorerBreadcrumb" class="breadcrumb-inline"></div>
+        </div>
+
+        <!-- Level 1 di Mobile: Daftar Bucket -->
+        <section id="mobStageBuckets" class="content-block">
+          <div class="block-header">
+            <h3>Pilih Bucket</h3>
+            <button id="btnMobCreateBucketExplorer" class="btn-mini-add" type="button">+ Bucket</button>
+          </div>
+          <div id="mobBucketsList" class="mob-stage-list"></div>
+        </section>
+
+        <!-- Level 2 di Mobile: Daftar Folder di dalam Bucket -->
+        <section id="mobStageFolders" class="content-block hidden">
+          <div class="block-header">
+            <h3>Folders</h3>
+            <span id="mobFolderCountLabel" class="muted-count">0 Folders</span>
+          </div>
+          <div id="mobFoldersList" class="mob-stage-list"></div>
+        </section>
+
+        <!-- Level 3 di Mobile: Daftar File di dalam Folder -->
+        <section id="mobStageFiles" class="content-block hidden">
+          <div class="block-header">
+            <h3>Files</h3>
+            <span id="mobFileCountLabel" class="muted-count">0 Files</span>
+          </div>
+          <div id="mobFilesList" class="files-rows"></div>
+          <div id="mobEmptyFilesState" class="empty-box hidden">
+            Belum ada file di folder ini. Tekan <strong>Upload</strong> untuk menambah file.
+          </div>
+        </section>
+
+        <!-- File Preview khusus di tab Files (Mobile) -->
+        <div id="mobileFilePreviewMount" class="mob-inline-preview"></div>
+      </div>
+
+      <!-- Desktop Folders & Files -->
+      <section id="sectionFolders" class="content-block desktop-only-section">
         <div class="block-header">
           <div class="folder-header-left">
             <button id="btnBackFolder" class="btn-back-pill hidden" type="button">&larr; Back</button>
@@ -131,8 +228,7 @@
         <div id="foldersGrid" class="folders-row-grid"></div>
       </section>
 
-      <!-- Files -->
-      <section id="sectionFiles" class="content-block">
+      <section id="sectionFiles" class="content-block desktop-only-section">
         <div class="block-header">
           <h3>Files</h3>
           <span id="searchStatusLabel" class="search-tag hidden"></span>
@@ -159,7 +255,7 @@
       </footer>
     </main>
 
-    <!-- Panel Kanan: Storage & Preview -->
+    <!-- Panel Kanan (Desktop) -->
     <aside id="rightStoragePanel" class="right-panel">
       <div class="right-top-meta">
         <div class="user-meta-info">
@@ -172,41 +268,45 @@
         </div>
       </div>
 
-      <div class="storage-summary-box">
-        <div class="donut-widget">
-          <div id="storageDonutChart" class="donut-ring">
-            <div class="donut-hole">
-              <span id="donutPercentText">0%</span>
-              <small id="donutTotalBytes">0 B / 1 GB</small>
+      <!-- Blok Storage (Dipakai Desktop, Drawer Mobile, & Home Mobile) -->
+      <div id="storageCoreBlock" class="storage-core-block">
+        <div class="storage-summary-box">
+          <div class="donut-widget">
+            <div id="storageDonutChart" class="donut-ring">
+              <div class="donut-hole">
+                <span id="donutPercentText">0%</span>
+                <small id="donutTotalBytes">0 B / 1 GB</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="storage-quota-meta">
+            <div class="quota-row">
+              <span>Kapasitas Terpakai</span>
+              <strong id="quotaUsedText">0 B</strong>
+            </div>
+            <div class="quota-row">
+              <span>Batas Kapasitas</span>
+              <strong id="quotaLimitText">1 GB (1024 MB)</strong>
+            </div>
+            <div class="quota-row">
+              <span>Sisa Kapasitas</span>
+              <strong id="quotaRemainingText">1 GB</strong>
             </div>
           </div>
         </div>
 
-        <div class="storage-quota-meta">
-          <div class="quota-row">
-            <span>Kapasitas Terpakai</span>
-            <strong id="quotaUsedText">0 B</strong>
-          </div>
-          <div class="quota-row">
-            <span>Batas Kapasitas</span>
-            <strong id="quotaLimitText">1 GB (1024 MB)</strong>
-          </div>
-          <div class="quota-row">
-            <span>Sisa Kapasitas</span>
-            <strong id="quotaRemainingText">1 GB</strong>
-          </div>
-        </div>
+        <div id="bucketBreakdownList" class="breakdown-list"></div>
+
+        <p class="storage-caption">
+          Kapasitas mengacu pada kuota Storage Supabase Free (1 GB) secara keseluruhan. Data tiap akun terpisah.
+        </p>
+
+        <button id="btnQuickUploadRight" class="btn-black-full" type="button">Upload Dokumen Baru</button>
       </div>
 
-      <div id="bucketBreakdownList" class="breakdown-list"></div>
-
-      <p class="storage-caption">
-        Kapasitas mengacu pada kuota Storage Supabase Free (1 GB) secara keseluruhan. Data tiap akun terpisah.
-      </p>
-
-      <button id="btnQuickUploadRight" class="btn-black-full" type="button">Upload Dokumen Baru</button>
-
-      <div id="sectionFilePreview" class="file-preview-section">
+      <!-- Blok File Preview (Di Desktop di kanan, di Mobile dipindah ke tab Files) -->
+      <div id="filePreviewBlock" class="file-preview-section">
         <h4>File Preview</h4>
         <div id="previewThumbnailBox" class="preview-banner-card">
           <div class="preview-placeholder">
@@ -231,11 +331,10 @@
     </aside>
   </div>
 
-  <!-- Bottom Navbar Khusus HP -->
+  <!-- Navbar Bawah Mobile (Hanya 2 menu: Home & Files) -->
   <nav class="mobile-bottom-nav" aria-label="Navigasi Mobile">
-    <button type="button" class="mobile-nav-btn active" data-mobtab="files">Files</button>
-    <button type="button" class="mobile-nav-btn" data-mobtab="buckets">Buckets</button>
-    <button type="button" class="mobile-nav-btn" data-mobtab="storage">Storage</button>
+    <button type="button" class="mobile-nav-btn active" data-mobtab="home">Home</button>
+    <button type="button" class="mobile-nav-btn" data-mobtab="files">Files</button>
   </nav>
 
   <!-- Modal Bucket / Folder -->
