@@ -232,6 +232,9 @@ function renderFeaturedAndCloudCards() {
   featuredRow.innerHTML = '';
   cloudGrid.innerHTML = '';
 
+  const allFiles = state.items.filter((i) => i.type === 'file');
+  const totalUsedBytes = allFiles.reduce((s, f) => s + (f.size || 0), 0);
+
   state.buckets.slice(0, 2).forEach((b, idx) => {
     const bFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file');
     const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
@@ -269,7 +272,8 @@ function renderFeaturedAndCloudCards() {
     const theme = PALETTE[idx % PALETTE.length];
     const bFiles = state.items.filter((i) => i.bucketId === b.id && i.type === 'file');
     const bSize = bFiles.reduce((s, f) => s + (f.size || 0), 0);
-    const pct = Math.min(100, Math.max(6, Math.round((bSize / MAX_STORAGE_BYTES) * 100)));
+    const shareOfQuotaPct = bSize === 0 ? 0 : Math.min(100, Math.max(1, Math.round((bSize / MAX_STORAGE_BYTES) * 100)));
+    const shareOfUsedPct = totalUsedBytes > 0 ? Math.round((bSize / totalUsedBytes) * 100) : 0;
 
     const card = document.createElement('div');
     card.className = `cloud-storage-card ${b.id === state.activeBucketId ? 'active' : ''}`;
@@ -281,9 +285,9 @@ function renderFeaturedAndCloudCards() {
         <span class="cloud-card-name">${b.name}</span>
         <span class="cloud-card-files">${bFiles.length} File</span>
       </div>
-      <div class="cloud-card-quota">${formatBytes(bSize)} / 1 GB</div>
+      <div class="cloud-card-quota">${formatBytes(bSize)} (${shareOfQuotaPct}% dari 1 GB)</div>
       <div class="mini-progress-bg">
-        <div class="mini-progress-fill" style="width:${pct}%; background:${theme.color}"></div>
+        <div class="mini-progress-fill" style="width:${shareOfUsedPct}%; background:${theme.color}"></div>
       </div>
     `;
     card.onclick = () => {
@@ -487,19 +491,21 @@ async function renderRightPanel() {
   const breakdownEl = document.getElementById('bucketBreakdownList');
   breakdownEl.innerHTML = '';
 
-  const topThree = state.buckets.slice(0, 3);
   const segments = [];
   let cursorPct = 0;
 
-  topThree.forEach((b, idx) => {
+  state.buckets.forEach((b, idx) => {
     const theme = PALETTE[idx % PALETTE.length];
     const bBytes = state.items
       .filter((i) => i.bucketId === b.id && i.type === 'file')
       .reduce((s, f) => s + (f.size || 0), 0);
-    const share = totalBytes > 0 ? Math.round((bBytes / totalBytes) * 100) : Math.round(100 / Math.max(1, topThree.length));
+    const shareUsed = totalBytes > 0 ? Math.round((bBytes / totalBytes) * 100) : 0;
 
-    segments.push(`${theme.color} ${cursorPct}% ${cursorPct + share}%`);
-    cursorPct += share;
+    if (idx < 3) {
+      const segShare = totalBytes > 0 ? shareUsed : Math.round(100 / Math.max(1, Math.min(3, state.buckets.length)));
+      segments.push(`${theme.color} ${cursorPct}% ${cursorPct + segShare}%`);
+      cursorPct += segShare;
+    }
 
     const item = document.createElement('div');
     item.innerHTML = `
@@ -508,7 +514,7 @@ async function renderRightPanel() {
         <span>${formatBytes(bBytes)}</span>
       </div>
       <div class="mini-progress-bg">
-        <div class="mini-progress-fill" style="width:${totalBytes > 0 ? share : 15}%; background:${theme.color}"></div>
+        <div class="mini-progress-fill" style="width:${shareUsed}%; background:${theme.color}"></div>
       </div>
     `;
     breakdownEl.appendChild(item);
